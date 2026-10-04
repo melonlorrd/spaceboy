@@ -2,82 +2,95 @@
 
 This document outlines the inner workings of **Spaceboy**, a 2D top-down zero-gravity shooter. It covers the core systems, algorithms, and architectural decisions used to build the game.
 
-## 1. Game Loop & Rendering (`game.js`)
-The game operates on a continuous `requestAnimationFrame` loop, executing the standard **Update -> Render** cycle.
+## 1. Game Loop & Frame-Rate Independence (`game.js`)
+The game operates on a continuous `requestAnimationFrame` loop with **Delta Time (`dt`)** scaling.
+
+### Delta Time Normalization
+To ensure consistent physics, timers, bullet velocities, and cooldowns across all screen refresh rates (60Hz, 120Hz, 144Hz, 240Hz), update cycles calculate frame elapsed time clamped to prevent spiral-of-death drops:
+```javascript
+let dt = deltaTime / (1000 / 60);
+this.vx *= Math.pow(FRICTION, dt);
+this.x += this.vx * dt;
+```
 
 ### Smooth Camera System
-The camera does not lock strictly to the player; instead, it uses **Linear Interpolation (Lerp)** to smoothly pan towards the player's position. 
+The camera uses **Linear Interpolation (Lerp)** scaled by delta time to smoothly pan towards the player's position:
 ```javascript
-camera.x += (targetX - camera.x) * 0.1;
+camera.x += ((player.x + player.w/2 - (canvas.width/gameScale)/2) - camera.x) * Math.min(1, 0.1 * dt);
 ```
-### Frustum Culling
-To maintain a high framerate despite the large 80x60 tile map, the rendering engine checks if a tile is within the camera's current viewport before drawing it. Off-screen tiles, debris, and far-away entities are ignored during the draw phase.
+
+### Frustum Culling & Atmospheric Lighting
+To maintain high framerates despite the large 80x60 tile map, the rendering engine checks if a tile is within the camera's current viewport before drawing it. A radial gradient vignette centered on the player creates deep-space atmospheric lighting.
 
 ---
 
-## 2. Map Generation: Cellular Automata (`map.js`)
-The cave-like asteroid map is procedurally generated every time a new game starts using a **Cellular Automata** algorithm. 
+## 2. Infinite Procedural Cosmos & Celestial Evolution (`map.js`)
+Spaceboy features an unconfined, ever-expanding infinite universe $(X, Y) \in (-\infty, +\infty)$ generated via deterministic seeded hash sectors ($2400 \times 2400\text{ px}$):
 
-**How it works:**
-1. **Noise Seeding**: The 80x60 grid is populated randomly. There is a 39% chance for any given tile to be a wall (`1`), and a 61% chance to be empty space (`0`). The outer borders are hardcoded to be walls to prevent entities from flying off the map.
-2. **Smoothing Iterations**: The algorithm runs 4 passes over the grid. For every tile, it looks at its 8 immediate neighbors (a 3x3 grid). 
-   - If the number of surrounding wall tiles is strictly greater than 4, the current tile becomes a wall.
-   - Otherwise, it becomes empty space.
-3. **Result**: This logic organically naturally clusters walls together and smooths out jagged random noise, resulting in the interconnected "cave" and "arena" structures.
-
----
-
-## 3. Artificial Intelligence & Pathfinding
-The enemy Mercenaries use a mix of state-machine logic, steering behaviors, and graph search algorithms to fight the player.
-
-### A* (A-Star) Pathfinding (`map.js`)
-Certain enemy classes (like the `assault` class) actively hunt the player through the complex cave systems. Because simple line-of-sight moving would cause them to get stuck on walls, they use the **A* Pathfinding Algorithm**.
-
-- **Nodes**: Every valid empty tile on the 80x60 map acts as a traversable node.
-- **Heuristic**: It calculates the `f-cost` by adding the `g` (distance from start) and the `h` (Euclidean distance to the player).
-- **Optimization**: Running A* every frame for multiple enemies would crash the browser. Instead, enemies only recalculate their path every 45 frames (roughly 1.5 times a second), and follow the cached waypoints in the meantime.
-
-### Dynamic Bullet Evasion (`entities.js`)
-Enemies are programmed to dodge incoming fire. 
-- The AI calculates the **Dot Product** between the bullet's velocity vector and the vector pointing from the bullet to the enemy.
-- If the result is positive, it means the bullet is traveling *towards* them.
-- Depending on the AI's class (e.g., Sniper vs Grunt), there is a probability check. If passed, the enemy calculates a perpendicular vector to the bullet's trajectory and applies thrust to dodge out of the way.
-
-### Class-based Behaviors
-- **Grunt**: Standard line-of-sight followers. Uses basic strafing.
-- **Assault**: Highly aggressive. Uses A* pathfinding to navigate mazes and prefers close combat (150px distance).
-- **Sniper**: Low health, high damage (Laser). High aggro-range, high dodge probability, and actively attempts to keep a vast distance (450px) from the player.
+1. **Stellar Lifecycles & Gravitational Dynamics**:
+   - **Gravitational Wells**: Stars and planets exert mass-proportional Newtonian gravitational pull, curving flight paths, enabling slingshot orbital trajectories, and dragging debris.
+   - **Thermal & Radiation Hazards**:
+     - Entering a star's corona inflicts progressive thermal ablation damage to hull and shields.
+     - Pulsars sweep twin relativistic radiation beams across space that deliver high-energy EMP radiation bursts when intercepted.
+     - Direct impact with a star core results in complete stellar vaporization.
+     - Black holes impart frame-dragging Kerr swirl, quadratic tidal shear damage, and event horizon singularity collapse.
+   - **Lifecycles**: Blue Supergiants, Yellow Main Sequence (Sol), Red Supergiants, White Dwarfs, and Pulsars.
+2. **Planetary Systems**:
+   - **Gas Giants**: Massive atmospheric worlds with storm bands, tilted 3D concentric dust/ice rings, and deep gravitational wells.
+   - **Terrestrial Worlds**: Earth-like worlds with blue oceans, landmasses, cloud cover, and orbital gravity.
+   - **Lava & Ice Worlds**: Volcanic molten fissures (with atmospheric re-entry heat hazards) and crystalline azure glaciers.
+3. **Drifting Asteroid Belts**:
+   - Procedural irregular polygons with craters that experience gravitational pull from nearby stars, planets, and black holes. Fully destructible: shattering into smaller child fragments when blasted, dropping mineral credits (`W$`) or supply crates.
 
 ---
 
-## 4. Entity & Physics System (`entities.js`)
-The player and enemies share the same base class (`Mercenary`). 
-
-### Zero-Gravity Physics
-The game mimics a zero-gravity vacuum. 
-- Thrust applies acceleration vectors (`vx`, `vy`) to the entity based on input.
-- A constant `FRICTION` multiplier of `0.85` is applied every frame. This creates a slight "slide" or "drift" effect when the player stops thrusting, simulating momentum in space.
-
-### Collision Detection (AABB)
-Entity-to-Wall collision uses **Axis-Aligned Bounding Box (AABB)** checks against the map's 2D array. 
-- Movement is resolved on one axis at a time (X, then Y).
-- If moving along the X axis results in intersecting a tile marked `1`, the entity's position is snapped back to the edge of the tile, and `vx` is zeroed out.
-
-### Raycasting (Laser Weapon)
-The Laser weapon functions as an instantaneous hit-scan weapon using raycasting.
-- Upon firing, a point steps forward along the firing angle mathematically, checking collisions against walls or entities every few pixels.
-- It stops the moment it hits a wall, but damages any entity it passes through instantly.
+## 3. Artificial Intelligence & Dynamic Space Combat (`entities.js`)
+Enemy Mercenaries roam deep space with state-machine logic, class specializations (Grunts, Assaults, Snipers), and dynamic evasion:
+- Classes dynamically avoid gravitational hazard zones and evade incoming projectile vectors.
+- Mercenary patrols ambiently deploy across sectors based on player position and bounty escalation.
 
 ---
 
-## 5. Input & Touch UI Handling (`input.js`)
-The game seamlessly supports both Desktop (Mouse/Keyboard) and Mobile (Touch) controls.
+## 4. Continuous Ambient Combat & Cosmic Telemetry (`game.js`, `entities.js`)
+- **Seamless Continuous Play**: No wave transitions or intermission freezes. Infinite deep-space roaming.
+- **Speed Telemetry in Light-Hours (`LH`)**: Speed HUD calibrated in Light-Hours (`LH`), dynamically measuring interstellar flight velocities.
+- **Tactical Deep-Space Radar**: $360^\circ$ circular scanner centered on the ship with concentric range rings, rotating sweep line, and distinct blips for black holes (vortex), stars (colored by lifecycle), planets, asteroids, wormholes, and hostile mercenaries.
 
-### Virtual Joystick
-When active, the touch joystick calculates the touch's distance from the joystick center.
-- It limits the drag radius using `Math.hypot` (Pythagorean theorem).
-- The resulting `X` and `Y` coordinates are normalized into a value between `-1.0` and `1.0`. 
-- These normalized values are fed directly into the player's thrust vector, allowing for smooth 360-degree analog movement, rather than the 8-directional movement of WASD keyboards.
+---
 
-### Responsive UI
-The UI is heavily reliant on CSS Flexbox, absolute positioning, and dynamic media queries to ensure the top minimal status bar, radar, and touch controls remain perfectly anchored regardless of the device aspect ratio.
+## 5. Web Audio API Procedural Synthesizer (`sound.js`)
+Zero-dependency procedural sound system generating retro sci-fi audio effects:
+- **Weapon SFX**: Snappy square/triangle wave bullet shots, pitch-swept lasers, and low-frequency torpedo launches.
+- **Explosions & Impacts**: Filtered white/brown noise buffer synthesis with exponential frequency decay.
+- **Tactile Feedback**: Shield deflection chimes, pickup fanfares, and wormhole transit audio.
+
+---
+
+## 6. Input, Kinematics & Toroidal Plasma Ring Propulsion (`input.js`, `entities.js`)
+- **Newtonian Kinematics & True 2D Recoil**:
+  - Weapons apply rigorous 2D vector recoil impulse ($\vec{v}_{\text{recoil}} = -F_{\text{recoil}} \cdot [\cos\theta, \sin\theta]$) across both axes. Firing North-East pushes the ship strictly South-West.
+- **Toroidal Fusion Accelerator Plasma Ring**:
+  - Eliminates mechanical nozzle bells in favor of a magnetic confinement plasma torus mounted on aft pylons ($x = 24\text{ px}$).
+  - Cohesive color palettes: pure white fusion core (`#ffffff`) with electric cyan aura (`#38bdf8`) for cruising, and solar amber aura (`#f59e0b`) for boost overdrive.
+  - Relativistic exhaust wake with concentric magnetic pinch rings (Mach ripples) and collimated streak particles (`FusionParticle`).
+- **Cross-Platform Controls**:
+  - **Desktop**: Layout-agnostic WASD/Arrows thruster vectoring, mouse targeting, and hotkeys.
+  - **Mobile Twin-Stick**: Dual analog touchsticks with dynamic clean floating modes.
+- **Responsive Layout**: Zero-collision grid architecture across all device aspect ratios.
+
+---
+
+## 7. Wormholes vs. Kerr Rotating Black Holes (`game.js`, `map.js`, `entities.js`)
+
+### Traversable Wormholes (Einstein-Rosen Bridges)
+- Connects far-flung cosmic sectors with instantaneous space folding.
+- **Escapable Gravity Well**: Pull radius capped at $140\text{ px}$ with gentle acceleration ($0.45\text{ px/f}$), easily overpowered by thrusters ($1.2\text{ px/f}$).
+- **Exterior Ejection**: Emerging entities are safely ejected $38\text{ px}$ outside the throat with outward velocity ($5.5\text{ px/f}$) and grant a 1-second immunity window to prevent portal trapping.
+
+### Supermassive Kerr Rotating Black Holes
+- **Frame Dragging (Ergosphere Swirl)**: Rotating spacetime imparts tangential swirl velocity $(\vec{v}_{\text{tangential}} = \vec{v}_{\text{swirl}} \cdot \text{spin})$ dragging matter into an accretion vortex.
+- **Tidal Spaghettification**: Inside the tidal radius ($r < 200\text{ px}$), differential gravity stretches entities radially ($1.2\times - 3.8\times$) and compresses them tangentially.
+- **Tidal Strain**: Quadratic tidal shear damage inflicts escalating hull damage as ships approach the horizon.
+- **Singularity Infall**: Crossing the event horizon ($r \le 42\text{ px}$) causes complete singularity collapse.
+- **Doppler-Beamed Accretion Disk**: Approaching matter streams are blueshifted (bright cyan-white), while receding streams are redshifted (amber-crimson).
+

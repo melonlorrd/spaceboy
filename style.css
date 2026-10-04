@@ -1,109 +1,522 @@
 @import url('https://fonts.googleapis.com/css2?family=Iosevka+Charon:wght@400;700&display=swap');
 
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
 body {
-    margin: 0; overflow: hidden;
+    margin: 0;
+    overflow: hidden;
     background-color: #050508;
     color: #f1c40f;
     font-family: 'Iosevka Charon', sans-serif;
     user-select: none;
     -webkit-user-select: none;
+    touch-action: none;
 }
+
 canvas { display: block; }
 
-/* Minimal UI Top Bar */
-#ui-top {
-    position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
-    display: flex; gap: 20px; background: rgba(10, 15, 20, 0.75);
-    padding: 10px 25px; border-radius: 30px; border: 1px solid rgba(255,255,255,0.1);
-    border-bottom: 2px solid #e74c3c; pointer-events: none; backdrop-filter: blur(5px);
-    align-items: center; box-shadow: 0px 4px 15px rgba(0,0,0,0.5);
-    z-index: 10;
+/* =========================================================
+   1. UNIFIED HUD HEADER & STAT DISPLAY
+   ========================================================= */
+#hud-header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    pointer-events: none;
+    z-index: 20;
+    padding: 10px 14px;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    grid-template-rows: auto;
+    grid-template-areas: "controls stats minimap";
+    align-items: start;
+    gap: 12px;
 }
-.min-stat { display: flex; align-items: center; gap: 10px; color: #ecf0f1; font-size: 14px; font-family: 'Iosevka Charon', sans-serif; letter-spacing: 1px; white-space: nowrap; }
+
+#top-left-controls {
+    grid-area: controls;
+    display: flex;
+    flex-direction: row;
+    gap: 8px;
+    align-items: center;
+    justify-self: start;
+    pointer-events: auto;
+}
+
+.ctrl-btn {
+    background: rgba(10, 15, 20, 0.85);
+    color: #bdc3c7;
+    border: 1px solid #555;
+    padding: 6px 11px;
+    cursor: pointer;
+    font-family: 'Iosevka Charon', sans-serif;
+    border-radius: 8px;
+    font-size: 11px;
+    pointer-events: auto;
+    transition: all 0.2s;
+    white-space: nowrap;
+}
+.ctrl-btn:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
+.ctrl-btn:active { background: rgba(255, 255, 255, 0.25); }
+
+#ui-top {
+    grid-area: stats;
+    justify-self: center;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    background: rgba(10, 15, 20, 0.82);
+    padding: 7px 18px;
+    border-radius: 30px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-bottom: 2px solid #e74c3c;
+    pointer-events: none;
+    backdrop-filter: blur(6px);
+    box-shadow: 0px 4px 18px rgba(0, 0, 0, 0.6);
+    white-space: nowrap;
+}
+
+.min-stat {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #ecf0f1;
+    font-size: 13px;
+    font-family: 'Iosevka Charon', sans-serif;
+    letter-spacing: 0.5px;
+}
+
+.stat-divider {
+    border-left: 1px solid #444;
+    padding-left: 12px;
+}
 
 #minimap-panel {
-    position: absolute; top: 15px; right: 15px;
-    background: rgba(10, 10, 15, 0.6); border: 1px solid rgba(241, 196, 15, 0.5);
-    padding: 4px; border-radius: 10px; backdrop-filter: blur(3px); pointer-events: none;
+    grid-area: minimap;
+    justify-self: end;
+    background: rgba(10, 10, 15, 0.65);
+    border: 1px solid rgba(241, 196, 15, 0.5);
+    padding: 3px;
+    border-radius: 9px;
+    backdrop-filter: blur(4px);
+    pointer-events: none;
+    line-height: 0;
 }
-#minimapCanvas { border-radius: 6px; }
-
-/* Top Left Controls */
-#top-left-controls { position: absolute; top: 15px; left: 15px; z-index: 10; display: flex; gap: 10px; }
-.ctrl-btn {
-    background: rgba(10,15,20,0.8); color: #bdc3c7; border: 1px solid #555;
-    padding: 8px 12px; cursor: pointer; font-family: 'Iosevka Charon', sans-serif;
-    border-radius: 8px; font-size: 12px; pointer-events: auto;
-}
-.ctrl-btn:active { background: rgba(255,255,255,0.2); }
-
-/* Responsive Scaling for Mobile Screens */
-@media (max-width: 900px) {
-    #ui-top { top: 10px; padding: 8px 15px; gap: 10px; width: 85%; max-width: 600px; flex-wrap: wrap; justify-content: center; border-radius: 15px; }
-    .min-stat { font-size: 11px; gap: 5px; }
-    .min-stat:nth-child(n+3) { border-left: none; padding-left: 0; }
-    #top-left-controls { top: 75px; left: 10px; flex-direction: column; }
-    #minimap-panel { top: 75px; right: 10px; transform: scale(0.6); transform-origin: top right; }
-    #mobile-actions { bottom: 20px !important; right: 20px !important; gap: 10px !important; }
-    .mob-btn { width: 40px !important; height: 40px !important; font-size: 10px !important; }
-    #fire-btn { width: 55px !important; height: 55px !important; font-size: 14px !important; }
-    .mob-sub-actions { gap: 10px !important; }
-    #touch-joystick { width: 100px !important; height: 100px !important; bottom: 20px !important; left: 20px !important; }
-    #touch-knob { width: 40px !important; height: 40px !important; }
-    .ctrl-btn { padding: 6px 10px; font-size: 10px; }
-
-    /* Responsive Loader */
-    .loader-content { width: 85%; padding: 25px; }
-    .loader-content h1 { font-size: 2.5em; }
-    .instructions { font-size: 13px; }
-}
-@media (max-width: 500px) {
-    #ui-top { gap: 8px; width: 95%; padding: 6px 5px; }
-    #top-left-controls { top: 85px; }
-    #minimap-panel { top: 85px; transform: scale(0.5); }
-
-    /* Smaller screen loader */
-    .loader-content {
-        width: 90%; padding: 20px; border-width: 1px;
-    }
-    .loader-content h1 { font-size: 2em; margin-bottom: 15px; }
-    .instructions { margin-bottom: 20px; font-size: 12px; }
-    .instructions ul { padding-left: 15px; line-height: 1.6; }
-    .main-btn { font-size: 16px; padding: 10px 20px; }
+#minimapCanvas {
+    border-radius: 6px;
+    display: block;
+    width: 140px;
+    height: 105px;
 }
 
-/* Mobile Controls */
+/* =========================================================
+   3. VIRTUAL TWIN-STICK TOUCH CONTROLS
+   ========================================================= */
+.touch-stick {
+    position: absolute;
+    width: 108px;
+    height: 108px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.22);
+    z-index: 5;
+    pointer-events: auto;
+    backdrop-filter: blur(4px);
+    touch-action: none;
+}
+
+#touch-joystick {
+    bottom: 25px;
+    left: 25px;
+}
+
+#touch-aim-joystick {
+    bottom: 25px;
+    right: 25px;
+}
+
+.stick-knob {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 40px;
+    height: 40px;
+    background: rgba(255, 255, 255, 0.3);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+/* Mobile Quick Action Buttons (SWP & BMB) positioned cleanly above right stick */
+#mobile-actions {
+    position: absolute;
+    bottom: 144px;
+    right: 25px;
+    display: flex;
+    flex-direction: row;
+    gap: 12px;
+    z-index: 5;
+    pointer-events: auto;
+}
+
 .mob-btn {
-    background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.3);
-    color: #fff; border-radius: 50%; width: 50px; height: 50px; font-family: 'Iosevka Charon', sans-serif;
-    pointer-events: auto; font-weight: bold; cursor: pointer; display: flex;
-    align-items: center; justify-content: center; backdrop-filter: blur(4px);
+    background: rgba(20, 25, 30, 0.85);
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    color: #fff;
+    border-radius: 50%;
+    width: 46px;
+    height: 46px;
+    font-size: 11px;
+    font-family: 'Iosevka Charon', sans-serif;
+    pointer-events: auto;
+    font-weight: bold;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(4px);
+    transition: transform 0.1s, background 0.1s;
+    user-select: none;
 }
-.mob-btn:active { background: rgba(255,255,255,0.3); }
+.mob-btn:active {
+    background: rgba(255, 255, 255, 0.3);
+    transform: scale(0.92);
+}
 
-/* Loader Screen */
+/* =========================================================
+   4. RESPONSIVE BREAKPOINTS (ZERO-COLLISION GRID ARCHITECTURE)
+   ========================================================= */
+
+/* Tablets / Medium Laptops / Resized Windows (Width <= 1180px) */
+@media (max-width: 1180px) {
+    #hud-header {
+        grid-template-columns: 1fr auto;
+        grid-template-rows: auto auto;
+        grid-template-areas:
+            "controls minimap"
+            "stats    stats";
+        gap: 8px;
+        padding: 8px 12px;
+    }
+
+    #top-left-controls {
+        grid-area: controls;
+        align-self: center;
+        justify-self: start;
+    }
+
+    #minimap-panel {
+        grid-area: minimap;
+        align-self: start;
+        justify-self: end;
+    }
+
+    #minimapCanvas {
+        width: 124px;
+        height: 93px;
+    }
+
+    #ui-top {
+        grid-area: stats;
+        justify-self: center;
+        padding: 6px 16px;
+        gap: 10px;
+        border-radius: 20px;
+        font-size: 12px;
+    }
+    .min-stat { font-size: 12px; gap: 5px; }
+}
+
+/* Mobile Screens (Width <= 768px) */
+@media (max-width: 768px) {
+    #hud-header {
+        grid-template-columns: 1fr auto;
+        grid-template-rows: auto auto;
+        grid-template-areas:
+            "controls minimap"
+            "stats    stats";
+        gap: 6px;
+        padding: 6px 8px;
+    }
+
+    #top-left-controls {
+        grid-area: controls;
+        gap: 4px;
+        flex-wrap: wrap;
+        align-self: center;
+    }
+
+    .ctrl-btn {
+        padding: 4px 7px;
+        font-size: 9.5px;
+        border-radius: 6px;
+    }
+
+    #minimap-panel {
+        grid-area: minimap;
+        align-self: start;
+        justify-self: end;
+    }
+
+    #minimapCanvas {
+        width: 96px;
+        height: 72px;
+    }
+
+    #ui-top {
+        grid-area: stats;
+        justify-self: center;
+        width: 100%;
+        max-width: 100%;
+        padding: 4px 8px;
+        gap: 4px 8px;
+        border-radius: 12px;
+        flex-wrap: wrap;
+        justify-content: center;
+        white-space: normal;
+    }
+
+    .min-stat {
+        font-size: 10.5px;
+        gap: 3px;
+    }
+
+    .stat-divider {
+        border-left: none;
+        padding-left: 0;
+    }
+
+    .touch-stick {
+        width: 90px;
+        height: 90px;
+    }
+    #touch-joystick {
+        bottom: 16px;
+        left: 16px;
+    }
+    #touch-aim-joystick {
+        bottom: 16px;
+        right: 16px;
+    }
+    .stick-knob {
+        width: 34px;
+        height: 34px;
+    }
+    #mobile-actions {
+        bottom: 116px;
+        right: 16px;
+        gap: 8px;
+    }
+    .mob-btn {
+        width: 40px;
+        height: 40px;
+        font-size: 10px;
+    }
+}
+
+/* Extra Small Phones (Width <= 440px) */
+@media (max-width: 440px) {
+    #hud-header {
+        padding: 4px 6px;
+        gap: 4px;
+    }
+
+    #top-left-controls {
+        gap: 3px;
+    }
+
+    .ctrl-btn {
+        padding: 3px 5px;
+        font-size: 8.5px;
+    }
+
+    #minimapCanvas {
+        width: 80px;
+        height: 60px;
+    }
+
+    #ui-top {
+        padding: 3px 6px;
+        gap: 3px 6px;
+        font-size: 9.5px;
+    }
+    .min-stat { font-size: 9.5px; }
+
+    .touch-stick {
+        width: 82px;
+        height: 82px;
+    }
+    #touch-joystick {
+        bottom: 12px;
+        left: 12px;
+    }
+    #touch-aim-joystick {
+        bottom: 12px;
+        right: 12px;
+    }
+    .stick-knob {
+        width: 30px;
+        height: 30px;
+    }
+    #mobile-actions {
+        bottom: 104px;
+        right: 12px;
+        gap: 6px;
+    }
+    .mob-btn {
+        width: 36px;
+        height: 36px;
+        font-size: 9.5px;
+    }
+}
+
+/* Mobile Landscape Mode (Height <= 480px) - Maximizes Playable Area */
+@media (max-height: 480px) {
+    #hud-header {
+        grid-template-columns: auto 1fr auto;
+        grid-template-rows: auto;
+        grid-template-areas: "controls stats minimap";
+        padding: 3px 8px;
+        gap: 6px;
+        align-items: center;
+    }
+
+    #top-left-controls {
+        grid-area: controls;
+        gap: 3px;
+    }
+
+    .ctrl-btn {
+        padding: 2px 5px;
+        font-size: 8.5px;
+    }
+
+    #minimap-panel {
+        grid-area: minimap;
+    }
+
+    #minimapCanvas {
+        width: 76px;
+        height: 57px;
+    }
+
+    #ui-top {
+        grid-area: stats;
+        padding: 2px 8px;
+        gap: 6px;
+        border-radius: 8px;
+        font-size: 9.5px;
+        white-space: nowrap;
+    }
+
+    .min-stat { font-size: 9.5px; gap: 3px; }
+    .stat-divider {
+        border-left: 1px solid #444;
+        padding-left: 6px;
+    }
+
+    .touch-stick {
+        width: 76px;
+        height: 76px;
+    }
+    #touch-joystick {
+        bottom: 8px;
+        left: 8px;
+    }
+    #touch-aim-joystick {
+        bottom: 8px;
+        right: 8px;
+    }
+    .stick-knob {
+        width: 26px;
+        height: 26px;
+    }
+    #mobile-actions {
+        bottom: 92px;
+        right: 8px;
+        gap: 6px;
+    }
+    .mob-btn {
+        width: 32px;
+        height: 32px;
+        font-size: 9px;
+    }
+}
+
+/* =========================================================
+   5. OVERLAYS: LOADER, PAUSE & DEATH MODALS
+   ========================================================= */
 .loader-overlay {
-    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-    background: rgba(5, 5, 8, 0.95); z-index: 100;
-    display: flex; justify-content: center; align-items: center;
-    backdrop-filter: blur(10px); color: #ecf0f1;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(5, 5, 8, 0.94);
+    z-index: 100;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    backdrop-filter: blur(10px);
+    color: #ecf0f1;
+    padding: 15px;
 }
+
 .loader-content {
-    background: rgba(20, 25, 30, 0.9); padding: 40px; border-radius: 15px;
-    border: 2px solid #3498db; text-align: center; max-width: 500px;
-    box-shadow: 0 0 30px rgba(52, 152, 219, 0.3);
+    background: rgba(20, 25, 30, 0.94);
+    padding: 30px;
+    border-radius: 14px;
+    border: 2px solid #3498db;
+    text-align: center;
+    max-width: 520px;
+    width: 92%;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 0 35px rgba(52, 152, 219, 0.3);
 }
+
 .loader-content h1 {
-    color: #e74c3c; font-size: 3em; margin: 0 0 20px 0; font-family: 'Iosevka Charon', sans-serif;
+    color: #e74c3c;
+    font-size: 2.6em;
+    margin: 0 0 12px 0;
+    font-family: 'Iosevka Charon', sans-serif;
     letter-spacing: 2px;
 }
-.instructions { text-align: left; margin-bottom: 30px; font-size: 14px; }
-.instructions h2 { color: #f1c40f; margin-bottom: 10px; font-size: 1.5em; font-family: 'Iosevka Charon', sans-serif; }
-.instructions ul { list-style-type: square; padding-left: 20px; line-height: 1.8; margin-bottom: 15px; }
-.highlight { color: #f1c40f; font-weight: bold; }
-.main-btn {
-    font-size: 20px; padding: 12px 30px; background: rgba(52, 152, 219, 0.2);
-    border: 2px solid #3498db; color: #3498db; transition: all 0.3s;
-    font-family: 'Iosevka Charon', sans-serif; font-weight: bold; cursor: pointer;
+
+.instructions {
+    text-align: left;
+    margin-bottom: 20px;
+    font-size: 13px;
 }
-.main-btn:hover { background: #3498db; color: #fff; transform: scale(1.05); }
+.instructions h2 {
+    color: #f1c40f;
+    margin-bottom: 8px;
+    font-size: 1.3em;
+    font-family: 'Iosevka Charon', sans-serif;
+}
+.instructions ul {
+    list-style-type: square;
+    padding-left: 18px;
+    line-height: 1.6;
+    margin-bottom: 12px;
+}
+.highlight { color: #f1c40f; font-weight: bold; }
+
+.main-btn {
+    font-size: 17px;
+    padding: 9px 22px;
+    background: rgba(52, 152, 219, 0.2);
+    border: 2px solid #3498db;
+    color: #3498db;
+    transition: all 0.25s;
+    font-family: 'Iosevka Charon', sans-serif;
+    font-weight: bold;
+    cursor: pointer;
+    border-radius: 8px;
+}
+.main-btn:hover { background: #3498db; color: #fff; transform: scale(1.04); }

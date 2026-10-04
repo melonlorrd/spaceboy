@@ -4,51 +4,76 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Spaceboy</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=20261001_final">
 </head>
 <body>
-    <div id="top-left-controls">
-        <button id="touch-toggle" class="ctrl-btn">TOUCH UI: OFF</button>
-        <button id="fullscreen-toggle" class="ctrl-btn">FULLSCREEN</button>
+    <header id="hud-header">
+        <div id="top-left-controls">
+            <button id="touch-toggle" class="ctrl-btn" tabindex="-1">DESKTOP</button>
+            <button id="sound-toggle" class="ctrl-btn" tabindex="-1">AUDIO: ON</button>
+            <button id="pause-toggle" class="ctrl-btn" tabindex="-1">PAUSE</button>
+            <button id="fullscreen-toggle" class="ctrl-btn" tabindex="-1">FULL</button>
+        </div>
+
+        <div id="ui-top">
+            <div class="min-stat">
+                <span style="color: #e74c3c;">HP:</span> <span id="health-val" style="min-width: 36px;">100%</span>
+            </div>
+            <div class="min-stat">
+                <span style="color: #3498db;">PWR:</span> <span id="fuel-val" style="min-width: 36px;">100%</span>
+            </div>
+            <div class="min-stat stat-divider" style="color: #2ecc71;">
+                SPD: <span id="speed-val" style="min-width: 58px; display: inline-block;">0.00 LH</span>
+            </div>
+            <div class="min-stat stat-divider">
+                <span id="weapon-name">PISTOL</span> <span style="color: #7f8c8d;">|</span> BOMBS: <span id="bomb-count" style="color:#e74c3c;">5</span>
+            </div>
+            <div class="min-stat stat-divider" id="status-effect" style="display: none; color: #9b59b6;">
+                DEFLECTOR: 60S
+            </div>
+            <div class="min-stat stat-divider" style="color: #f1c40f;">
+                W$<span id="score">0</span>
+            </div>
+            <div class="min-stat stat-divider" style="color: #f39c12;">
+                BEST: W$<span id="high-score">0</span>
+            </div>
+        </div>
+
+        <div id="minimap-panel">
+            <canvas id="minimapCanvas" width="160" height="120"></canvas>
+        </div>
+    </header>
+
+    <!-- Movement Joystick (Left) -->
+    <div id="touch-joystick" class="touch-stick" style="display: none;">
+        <div id="touch-knob" class="stick-knob"></div>
     </div>
 
-    <div id="touch-joystick" style="display: none; position: absolute; bottom: 40px; left: 40px; width: 140px; height: 140px; background: rgba(255,255,255,0.05); border-radius: 50%; border: 2px solid rgba(255,255,255,0.2); z-index: 5; pointer-events: auto;">
-        <div id="touch-knob" style="position: absolute; top: 50%; left: 50%; width: 50px; height: 50px; background: rgba(255,255,255,0.3); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none;"></div>
+    <!-- Aiming & Auto-fire Joystick (Right) -->
+    <div id="touch-aim-joystick" class="touch-stick" style="display: none;">
+        <div id="touch-aim-knob" class="stick-knob" style="background: rgba(231,76,60,0.45);"></div>
     </div>
 
-    <div id="mobile-actions" style="display: none; position: absolute; bottom: 40px; right: 40px; gap: 15px; z-index: 5; flex-direction: column; align-items: center;">
-        <div id="fire-btn" class="mob-btn" style="width: 65px; height: 65px; font-size: 16px; background: rgba(231,76,60,0.3); border-color: rgba(231,76,60,0.8);" ontouchstart="mouse.down=true; event.preventDefault();" ontouchend="mouse.down=false; event.preventDefault();" onmousedown="mouse.down=true;" onmouseup="mouse.down=false;">FIRE</div>
-        <div class="mob-sub-actions" style="display: flex; gap: 15px;">
-            <div class="mob-btn" style="width: 50px; height: 50px; font-size: 12px;" onclick="keys.q = true; setTimeout(()=>keys.q=false, 100)">SWP</div>
-            <div class="mob-btn" style="width: 50px; height: 50px; font-size: 12px;" onclick="keys.f = true; setTimeout(()=>keys.f=false, 100)">BMB</div>
-        </div>
+    <!-- Mobile Quick Action Buttons (Positioned neatly above right stick) -->
+    <div id="mobile-actions" style="display: none;">
+        <button id="swp-btn" class="mob-btn" tabindex="-1">SWP</button>
+        <button id="bmb-btn" class="mob-btn" tabindex="-1">BMB</button>
     </div>
 
-    <div id="ui-top">
-        <div class="min-stat">
-            <span style="color: #e74c3c;">HP:</span> <span id="health-val" style="width: 35px;">100%</span>
-        </div>
-        <div class="min-stat">
-            <span style="color: #3498db;">PWR:</span> <span id="fuel-val" style="width: 35px;">100%</span>
-        </div>
-        <div class="min-stat" style="border-left: 1px solid #444; padding-left: 15px;">
-            <span id="weapon-name">PISTOL</span> <span style="color: #7f8c8d;">|</span> BOMBS: <span id="bomb-count" style="color:#e74c3c;">5</span>
-        </div>
-        <div class="min-stat" id="status-effect" style="display: none; border-left: 1px solid #444; padding-left: 15px; color: #9b59b6;">
-            DEFLECTOR: 60S
-        </div>
-        <div class="min-stat" style="border-left: 1px solid #444; padding-left: 15px; color: #f1c40f;">
-            W$<span id="score">0</span>
+    <canvas id="gameCanvas" tabindex="0"></canvas>
+
+    <div id="pause-overlay" class="loader-overlay" style="display: none;">
+        <div class="loader-content" style="border-color: #f1c40f;">
+            <h1 style="color: #f1c40f; font-size: 2.2em;">MISSION PAUSED</h1>
+            <p style="color: #bdc3c7; margin-bottom: 20px;">Take a breather, Spaceboy.</p>
+            <div style="display: flex; gap: 15px; justify-content: center;">
+                <button id="resume-btn" class="ctrl-btn main-btn" tabindex="-1" style="border-color: #2ecc71; color: #2ecc71;">RESUME</button>
+                <button onclick="location.reload()" class="ctrl-btn main-btn" tabindex="-1" style="border-color: #e74c3c; color: #e74c3c;">ABORT</button>
+            </div>
         </div>
     </div>
 
-    <div id="minimap-panel">
-        <canvas id="minimapCanvas" width="160" height="120"></canvas>
-    </div>
-
-    <canvas id="gameCanvas"></canvas>
-
-    <button id="restart-btn" class="ctrl-btn" style="display: none; position: absolute; top: 60%; left: 50%; transform: translate(-50%, -50%); font-size: 20px; padding: 15px 30px; border: 2px solid #e74c3c; color: #e74c3c; background: rgba(20, 5, 5, 0.9); z-index: 20;">RESTART MISSION</button>
+    <button id="restart-btn" class="ctrl-btn" tabindex="-1" style="display: none; position: absolute; top: 62%; left: 50%; transform: translate(-50%, -50%); font-size: 18px; padding: 12px 28px; border: 2px solid #e74c3c; color: #e74c3c; background: rgba(20, 5, 5, 0.95); z-index: 20;">RESTART MISSION</button>
 
     <div id="loader-screen" class="loader-overlay">
         <div class="loader-content">
@@ -56,26 +81,32 @@
             <div class="instructions">
                 <h2>GUIDE & CONTROLS</h2>
                 <ul>
-                    <li><span class="highlight">W, A, S, D</span> - Move</li>
-                    <li><span class="highlight">Mouse</span> - Aim & Shoot (Click)</li>
-                    <li><span class="highlight">Q</span> or <span class="highlight">1 / 2</span> - Swap Weapons</li>
-                    <li><span class="highlight">F</span> - Plant Bomb</li>
-                    <li><span class="highlight">Touch Overlay</span> - Automatically kicks in for mobile.</li>
+                    <li><span class="highlight">W, A, S, D</span> or <span class="highlight">Arrow Keys</span> - Thruster Vector Movement</li>
+                    <li><span class="highlight">Mouse</span> or <span class="highlight">Space / Enter / J</span> - Aim & Shoot</li>
+                    <li><span class="highlight">Shift</span> - Fusion Afterburner Overdrive</li>
+                    <li><span class="highlight">Q / X</span> or <span class="highlight">1 / 2</span> or <span class="highlight">Scroll</span> - Swap Weapons</li>
+                    <li><span class="highlight">F / E</span> - Deploy Demolition Bomb</li>
+                    <li><span class="highlight">P / Esc</span> - Pause Mission | <span class="highlight">M</span> - Toggle Audio</li>
+                    <li><span class="highlight">Twin-Stick Touch</span> - Left stick moves, Right stick aims/fires</li>
                 </ul>
-                <p>Collect crates for powerups, weapons, and bombs. Survive the syndicate mercenaries!</p>
+                <p>Navigate an infinite, ever-expanding cosmos! Explore star systems across different lifecycles, gas giants with planetary rings, asteroid belts, and escapable wormholes. Beware of spinning supermassive black holes whose Kerr ergosphere drags spacetime and spaghettifies matter!</p>
             </div>
             <div class="difficulty-selection" style="display: flex; gap: 10px; justify-content: center;">
-                <button class="ctrl-btn main-btn start-diff-btn" data-diff="easy">EASY</button>
-                <button class="ctrl-btn main-btn start-diff-btn" data-diff="medium">MEDIUM</button>
-                <button class="ctrl-btn main-btn start-diff-btn" data-diff="hard">HARD</button>
+                <button class="ctrl-btn main-btn start-diff-btn" data-diff="easy" tabindex="-1">EASY</button>
+                <button class="ctrl-btn main-btn start-diff-btn" data-diff="medium" tabindex="-1">MEDIUM</button>
+                <button class="ctrl-btn main-btn start-diff-btn" data-diff="hard" tabindex="-1">HARD</button>
             </div>
+            <p style="color: #2ecc71; font-weight: bold; font-size: 14px; margin-top: 14px; letter-spacing: 1px;">
+                PRESS [ENTER], [SPACE], OR ANY KEY TO LAUNCH
+            </p>
         </div>
     </div>
 
-    <script src="globals.js"></script>
-    <script src="input.js"></script>
-    <script src="map.js"></script>
-    <script src="entities.js"></script>
-    <script src="game.js"></script>
+    <script src="globals.js?v=20261001_final"></script>
+    <script src="sound.js?v=20261001_final"></script>
+    <script src="input.js?v=20261001_final"></script>
+    <script src="map.js?v=20261001_final"></script>
+    <script src="entities.js?v=20261001_final"></script>
+    <script src="game.js?v=20261001_final"></script>
 </body>
 </html>
