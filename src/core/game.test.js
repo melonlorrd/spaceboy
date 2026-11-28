@@ -225,6 +225,18 @@ test('in explore mode nothing hurts: parked in the Sun, the suit is untouched an
     assert.deepEqual(alarmList(game, navigation(game)), []);
 });
 
+test('in explore mode Shift and a direction climb out of a star, at no cost', () => {
+    const game = testGame({difficulty: 'peaceful'});
+    game.ships = [game.ships[0]];
+    const p = game.ships[0];
+    const sun = game.bodies.find((b) => b.name === 'SOL PRIME');
+    assert.ok(sun);
+    Object.assign(p, {x: sun.x - 19, y: sun.y + sun.radius * 0.5 - 19, vx: 0, vy: 0});
+    runFrames(game, 240, () => idleControls({move: {x: 0, y: 1}, moveHeld: true, boost: true}));
+    assert.ok(Math.hypot(p.x + 19 - sun.x, p.y + 19 - sun.y) > sun.radius * 2, 'out of the star');
+    assert.equal(p.fuel, p.maxFuel, 'the afterburner cost nothing');
+});
+
 test('in explore mode a black hole lets you fall through and out the other side', () => {
     const game = testGame({difficulty: 'peaceful'});
     game.ships = [game.ships[0]];

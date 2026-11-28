@@ -1,12 +1,12 @@
 // Drawing one frame of the game world onto the main canvas, as a camera would see it: one light, black shadows,
 // exposure set by the brightest star in view, and a bloom pass that lets only the bright things glow.
 
-import {skyExposure} from '../core/camera.js';
+import {aberration, skyExposure} from '../core/camera.js';
 import {lensesOf, lensImages} from '../core/lensing.js';
 import {starlight} from '../core/light.js';
 import {drawFireControl} from './draw-aim.js';
 import {drawBlackHole, drawBlackHoleGlow, drawBody, drawBodyGlow, drawWormhole} from './draw-bodies.js';
-import {drawLabels, drawNavigation, drawOrbits, drawSensations} from './draw-nav.js';
+import {drawLabels, drawNavigation, drawOrbits, drawSensations, SKY_MARGIN} from './draw-nav.js';
 import {drawAsteroid, drawCrate, drawParticle, drawParticleGlow, drawProjectile, drawProjectileGlow, drawText} from './draw-objects.js';
 import {drawShip, drawShipGlow} from './draw-ship.js';
 
@@ -50,9 +50,11 @@ export function drawWorld(ctx, game, nav, aim, hud, timeMs, surfaces) {
     ctx.fillStyle = SPACE_COLOR;
     ctx.fillRect(0, 0, width, height);
     if (surfaces.sky) {
+        const shift = aberration(game);
         ctx.globalAlpha = exposure;
-        ctx.drawImage(surfaces.sky, 0, 0, width, height);
+        ctx.drawImage(surfaces.sky, -SKY_MARGIN + shift.x, -SKY_MARGIN + shift.y);
         ctx.globalAlpha = 1;
+        drawDoppler(ctx, shift, width, height);
     }
 
     const lenses = lensesOf(game);
@@ -263,6 +265,29 @@ function drawLensedStar(ctx, lenses, star, exposure) {
         ctx.fill();
     }
     ctx.restore();
+}
+
+/**
+ * Doppler shift and relativistic beaming of the distant sky: ahead of the direction of travel it is bluer and
+ * brighter, behind redder and dimmer, more so the faster the ship goes.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {{beta: number, angle: number}} shift
+ * @param {number} width
+ * @param {number} height
+ */
+function drawDoppler(ctx, shift, width, height) {
+    if (shift.beta < 0.005) {
+        return;
+    }
+    const reach = Math.hypot(width, height) / 2;
+    const ux = Math.cos(shift.angle) * reach;
+    const uy = Math.sin(shift.angle) * reach;
+    const grad = ctx.createLinearGradient(width / 2 - ux, height / 2 - uy, width / 2 + ux, height / 2 + uy);
+    grad.addColorStop(0, `rgba(30, 0, 0, ${Math.min(0.5, shift.beta * 3).toFixed(3)})`);
+    grad.addColorStop(0.5, 'rgba(0, 0, 0, 0)');
+    grad.addColorStop(1, `rgba(150, 185, 255, ${Math.min(0.2, shift.beta * 1.2).toFixed(3)})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
 }
 
 /**

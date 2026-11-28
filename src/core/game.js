@@ -209,7 +209,8 @@ function updateShip(game, ship, controls, dt) {
     let engine;
     if (ship.isPlayer) {
         const dir = steerPlayer(game, ship, controls, dt);
-        if (ship.holding) {
+        // In explore mode Shift and a direction fly the computer that cancels gravity, so no star can hold you.
+        if (ship.holding || (controls.moveHeld && controls.boost && game.difficulty.spectator)) {
             engine = thrust(game, ship, dir.x, dir.y, controls.boost, dt);
             ship.thrusting = ship.thrusting || controls.moveHeld;
         } else if (controls.moveHeld) {

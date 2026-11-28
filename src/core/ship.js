@@ -46,6 +46,8 @@ const SALVAGE_CHANCE = 0.3;
 const RCS_OFFSET = 15;
 const MAIN_ENGINE_OFFSET = 22;
 
+/** In explore mode the jetpack has this many times the thrust, enough to climb out of any star, at no cost. */
+export const EXPLORE_THRUST = 8;
 /** Spaceboy's suit is far tougher than a mercenary's. */
 export const PLAYER_HP = 200;
 /** Torpedoes Spaceboy starts with; crates bring more. */
@@ -368,7 +370,8 @@ function fire(game, ship, wantX, wantY, boostHeld, dt) {
     const c = centerOf(ship);
     let ax = wantX;
     let ay = wantY;
-    const limit = engineLimit(ship, boosting);
+    const ghost = isGhost(game, ship);
+    const limit = engineLimit(ship, boosting) * (ghost ? EXPLORE_THRUST : 1);
     const accel = Math.hypot(ax, ay);
     if (accel > limit) {
         ax *= limit / accel;
@@ -382,7 +385,7 @@ function fire(game, ship, wantX, wantY, boostHeld, dt) {
     if (ship.thrusting) {
         emitExhaust(game, ship, c, boosting);
     }
-    if (boosting) {
+    if (boosting && !ghost) {
         ship.fuel = Math.max(0, ship.fuel - BOOST_COST_PER_DV * delivered * dt);
         ship.temp += BOOST_HEAT_PER_DV * delivered * dt;
     } else if (!(ship.isPlayer && boostHeld)) {

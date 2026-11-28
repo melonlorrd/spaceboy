@@ -1,4 +1,7 @@
-// The camera: zoom for the screen size, following the player, screen shake and exposure.
+// The camera: zoom for the screen size, following the player, screen shake, exposure, and how the sky shifts with
+// the player's speed.
+
+import {C} from './gravity.js';
 
 /**
  * @typedef {import('../types.js').Game} Game
@@ -10,6 +13,10 @@ const MIN_SCALE = 0.4;
 const LOOK_AHEAD = 14;
 const FOLLOW_RATE = 0.1;
 const SHAKE_DECAY = 0.5;
+/** Screen pixels per radian of sky, so the shift reads on screen: a 0.1 c drift tilts the sky about 150 px. */
+const SKY_PX_PER_RADIAN = 1500;
+/** The sky is painted this far beyond the screen on each side, so the furthest it can shift never shows an edge. */
+export const MAX_SKY_SHIFT = 300;
 /** How strongly a bright star in the scene stops the exposure down, and the faintest the background may get. */
 const GLARE = 40;
 const MIN_EXPOSURE = 0.05;
@@ -83,4 +90,22 @@ export function skyExposure(game) {
         }
     }
     return Math.max(MIN_EXPOSURE, 1 / (1 + GLARE * glare));
+}
+
+/**
+ * The aberration of light: moving at speed beta (as a fraction of c), every distant star appears tipped towards the
+ * direction of travel. Looking down on the plane of motion, the sky straight below is tipped by asin(beta). Returns
+ * that shift on screen, capped so the painted sky never runs out, with beta and the direction of travel for the
+ * Doppler tint: bluer and brighter ahead, redder and dimmer behind.
+ * @param {Game} game
+ */
+export function aberration(game) {
+    const p = game.ships[0];
+    const speed = Math.hypot(p.vx, p.vy);
+    const beta = Math.min(0.99, speed / C);
+    if (speed === 0) {
+        return {x: 0, y: 0, beta: 0, angle: 0};
+    }
+    const shift = Math.min(MAX_SKY_SHIFT, Math.asin(beta) * SKY_PX_PER_RADIAN);
+    return {x: (p.vx / speed) * shift, y: (p.vy / speed) * shift, beta, angle: Math.atan2(p.vy, p.vx)};
 }

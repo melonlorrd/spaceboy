@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
 import {testGame} from '../testing.js';
-import {followPlayer, screenToWorld, skyExposure, updateShake, viewScale} from './camera.js';
+import {aberration, followPlayer, MAX_SKY_SHIFT, screenToWorld, skyExposure, updateShake, viewScale} from './camera.js';
+import {C} from './gravity.js';
 
 test('viewScale', async (t) => {
     const cases = [
@@ -69,4 +70,21 @@ test('skyExposure dims the background as bright stars fill the view', () => {
     assert.ok(sun);
     close.camera = {x: sun.x - 640, y: sun.y - 400};
     assert.ok(skyExposure(close) < home);
+});
+
+test('aberration tips the sky towards the direction of travel by asin(v / c), capped', async (t) => {
+    const cases = [
+        ['at rest', 0, 0, 0, 0],
+        ['0.05 c to the right', 0.05 * C, 0, Math.asin(0.05) * 1500, 0],
+        ['0.1 c downwards', 0, 0.1 * C, 0, Math.asin(0.1) * 1500],
+        ['near light speed is capped', 0.9 * C, 0, MAX_SKY_SHIFT, 0],
+    ];
+    for (const [name, vx, vy, wantX, wantY] of cases) {
+        await t.test(name, () => {
+            const game = testGame();
+            Object.assign(game.ships[0], {vx, vy});
+            const shift = aberration(game);
+            assert.ok(Math.abs(shift.x - wantX) < 1e-9 && Math.abs(shift.y - wantY) < 1e-9, `${shift.x}, ${shift.y}`);
+        });
+    }
 });

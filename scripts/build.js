@@ -5,7 +5,7 @@ import {basename, join} from 'node:path';
 
 const ROOT = join(import.meta.dirname, '..');
 const OUT = join(ROOT, 'dist');
-const ENTRIES = ['index.html', 'style.css', 'src', 'assets'];
+const ENTRIES = ['index.html', 'style.css', 'src'];
 
 rmSync(OUT, {recursive: true, force: true});
 for (const entry of ENTRIES) {

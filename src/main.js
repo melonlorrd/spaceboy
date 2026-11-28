@@ -15,7 +15,7 @@ import {createAudio} from './platform/audio.js';
 import {hasTouchScreen, isWideScreen} from './platform/device.js';
 import {requestFrame} from './platform/frames.js';
 import {browserStorage, createStorage} from './platform/storage.js';
-import {drawSky} from './ui/draw-nav.js';
+import {drawSky, SKY_MARGIN} from './ui/draw-nav.js';
 import {drawRadar} from './ui/draw-radar.js';
 import {BLOOM_DOWNSCALE, drawDeathScreen, drawWorld} from './ui/draw-world.js';
 import {renderHud, renderSoundButton, setOverlay} from './ui/hud.js';
@@ -29,6 +29,7 @@ import {renderTouchLayout} from './ui/touch.js';
 
 const HIGH_SCORE_KEY = 'spaceboy_highscore';
 const FLOATING_STICKS_KEY = 'spaceboy_touchClean';
+const SKY_REPAINT_DELAY_MS = 200;
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('gameCanvas'));
 const radarCanvas = /** @type {HTMLCanvasElement} */ (document.getElementById('minimapCanvas'));
@@ -41,11 +42,9 @@ const view = {width: 0, height: 0, scale: 1};
 const sky = createSky();
 const skyCanvas = document.createElement('canvas');
 const skyCtx = context(skyCanvas);
+skyCanvas.width = 0;
+let skyRepaint = 0;
 const bloom = makeSurface(1, 1);
-/** The Milky Way panorama: ESO/S. Brunier, CC BY 4.0. The sky repaints once it has loaded. */
-const milkyWay = new Image();
-milkyWay.addEventListener('load', () => resize());
-milkyWay.src = 'assets/milky-way.jpg';
 const sprites = createSprites(makeSurface);
 
 /** @type {{game: Game | null, paused: boolean, lastFrame: number, floating: boolean, soundOn: boolean}} */
@@ -114,11 +113,17 @@ function resize() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
     Object.assign(view, {width: canvas.width, height: canvas.height, scale: viewScale(window.innerWidth)});
-    skyCanvas.width = canvas.width;
-    skyCanvas.height = canvas.height;
-    drawSky(skyCtx, sky, canvas.width, canvas.height, makeSurface, milkyWay.complete && milkyWay.naturalWidth > 0 ? milkyWay : null);
     bloom.canvas.width = Math.ceil(canvas.width / BLOOM_DOWNSCALE);
     bloom.canvas.height = Math.ceil(canvas.height / BLOOM_DOWNSCALE);
+    // Painting the sky takes a moment, so while a window is being dragged it waits until the size settles.
+    window.clearTimeout(skyRepaint);
+    skyRepaint = window.setTimeout(paintSky, skyCanvas.width === 0 ? 0 : SKY_REPAINT_DELAY_MS);
+}
+
+function paintSky() {
+    skyCanvas.width = canvas.width + SKY_MARGIN * 2;
+    skyCanvas.height = canvas.height + SKY_MARGIN * 2;
+    drawSky(skyCtx, sky, skyCanvas.width, skyCanvas.height, makeSurface);
 }
 
 /** @param {number} timestamp */
@@ -153,7 +158,7 @@ function frame(timestamp) {
 
     const hud = hudView(game, nav, aim, alarms);
     renderHud(document, hud);
-    drawWorld(ctx, game, nav, aim, hud, now, {sky: skyCanvas, bloom, sprites});
+    drawWorld(ctx, game, nav, aim, hud, now, {sky: skyCanvas.width > 0 ? skyCanvas : null, bloom, sprites});
     const player = game.ships[0];
     drawRadar(radarCtx, radarCanvas, radarBlips(game), sensorView(game), {
         alive: player.hp > 0,
