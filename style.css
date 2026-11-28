@@ -1,6 +1,8 @@
-@import url('https://fonts.googleapis.com/css2?family=Iosevka+Charon:wght@400;700&display=swap');
+@import url("https://fonts.googleapis.com/css2?family=Iosevka+Charon:wght@400;700&display=swap");
 
-*, *::before, *::after {
+*,
+*::before,
+*::after {
     box-sizing: border-box;
 }
 
@@ -9,13 +11,15 @@ body {
     overflow: hidden;
     background-color: #050508;
     color: #f1c40f;
-    font-family: 'Iosevka Charon', sans-serif;
+    font-family: "Iosevka Charon", sans-serif;
     user-select: none;
     -webkit-user-select: none;
     touch-action: none;
 }
 
-canvas { display: block; }
+canvas {
+    display: block;
+}
 
 /* =========================================================
    1. UNIFIED HUD HEADER & STAT DISPLAY
@@ -53,15 +57,20 @@ canvas { display: block; }
     border: 1px solid #555;
     padding: 6px 11px;
     cursor: pointer;
-    font-family: 'Iosevka Charon', sans-serif;
+    font-family: "Iosevka Charon", sans-serif;
     border-radius: 8px;
     font-size: 11px;
     pointer-events: auto;
     transition: all 0.2s;
     white-space: nowrap;
 }
-.ctrl-btn:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
-.ctrl-btn:active { background: rgba(255, 255, 255, 0.25); }
+.ctrl-btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+    color: #fff;
+}
+.ctrl-btn:active {
+    background: rgba(255, 255, 255, 0.25);
+}
 
 #ui-top {
     grid-area: stats;
@@ -87,7 +96,7 @@ canvas { display: block; }
     gap: 6px;
     color: #ecf0f1;
     font-size: 13px;
-    font-family: 'Iosevka Charon', sans-serif;
+    font-family: "Iosevka Charon", sans-serif;
     letter-spacing: 0.5px;
 }
 
@@ -172,7 +181,7 @@ canvas { display: block; }
     width: 46px;
     height: 46px;
     font-size: 11px;
-    font-family: 'Iosevka Charon', sans-serif;
+    font-family: "Iosevka Charon", sans-serif;
     pointer-events: auto;
     font-weight: bold;
     cursor: pointer;
@@ -180,7 +189,9 @@ canvas { display: block; }
     align-items: center;
     justify-content: center;
     backdrop-filter: blur(4px);
-    transition: transform 0.1s, background 0.1s;
+    transition:
+        transform 0.1s,
+        background 0.1s;
     user-select: none;
 }
 .mob-btn:active {
@@ -229,7 +240,10 @@ canvas { display: block; }
         border-radius: 20px;
         font-size: 12px;
     }
-    .min-stat { font-size: 12px; gap: 5px; }
+    .min-stat {
+        font-size: 12px;
+        gap: 5px;
+    }
 }
 
 /* Mobile Screens (Width <= 768px) */
@@ -345,7 +359,9 @@ canvas { display: block; }
         gap: 3px 6px;
         font-size: 9.5px;
     }
-    .min-stat { font-size: 9.5px; }
+    .min-stat {
+        font-size: 9.5px;
+    }
 
     .touch-stick {
         width: 82px;
@@ -414,7 +430,10 @@ canvas { display: block; }
         white-space: nowrap;
     }
 
-    .min-stat { font-size: 9.5px; gap: 3px; }
+    .min-stat {
+        font-size: 9.5px;
+        gap: 3px;
+    }
     .stat-divider {
         border-left: 1px solid #444;
         padding-left: 6px;
@@ -484,7 +503,7 @@ canvas { display: block; }
     color: #e74c3c;
     font-size: 2.6em;
     margin: 0 0 12px 0;
-    font-family: 'Iosevka Charon', sans-serif;
+    font-family: "Iosevka Charon", sans-serif;
     letter-spacing: 2px;
 }
 
@@ -497,7 +516,7 @@ canvas { display: block; }
     color: #f1c40f;
     margin-bottom: 8px;
     font-size: 1.3em;
-    font-family: 'Iosevka Charon', sans-serif;
+    font-family: "Iosevka Charon", sans-serif;
 }
 .instructions ul {
     list-style-type: square;
@@ -505,7 +524,10 @@ canvas { display: block; }
     line-height: 1.6;
     margin-bottom: 12px;
 }
-.highlight { color: #f1c40f; font-weight: bold; }
+.highlight {
+    color: #f1c40f;
+    font-weight: bold;
+}
 
 .main-btn {
     font-size: 17px;
@@ -514,9 +536,13 @@ canvas { display: block; }
     border: 2px solid #3498db;
     color: #3498db;
     transition: all 0.25s;
-    font-family: 'Iosevka Charon', sans-serif;
+    font-family: "Iosevka Charon", sans-serif;
     font-weight: bold;
     cursor: pointer;
     border-radius: 8px;
 }
-.main-btn:hover { background: #3498db; color: #fff; transform: scale(1.04); }
+.main-btn:hover {
+    background: #3498db;
+    color: #fff;
+    transform: scale(1.04);
+}

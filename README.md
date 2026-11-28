@@ -1,96 +1,100 @@
-# Spaceboy: Game Architecture & Mechanics
+# Spaceboy
 
-This document outlines the inner workings of **Spaceboy**, a 2D top-down zero-gravity shooter. It covers the core systems, algorithms, and architectural decisions used to build the game.
+A 2D top-down zero-gravity shooter in an endless, procedurally generated universe. It runs in the browser with no runtime dependencies.
 
-## 1. Game Loop & Frame-Rate Independence (`game.js`)
-The game operates on a continuous `requestAnimationFrame` loop with **Delta Time (`dt`)** scaling.
+## Playing
 
-### Delta Time Normalization
-To ensure consistent physics, timers, bullet velocities, and cooldowns across all screen refresh rates (60Hz, 120Hz, 144Hz, 240Hz), update cycles calculate frame elapsed time clamped to prevent spiral-of-death drops:
-```javascript
-let dt = deltaTime / (1000 / 60);
-this.vx *= Math.pow(FRICTION, dt);
-this.x += this.vx * dt;
+| Input                           | Action                                                                                      |
+| ------------------------------- | ------------------------------------------------------------------------------------------- |
+| W A S D, or arrow keys          | Thrust (arrow keys also aim)                                                                |
+| Mouse, or Space / Enter / J / K | Aim and fire                                                                                |
+| Shift                           | Afterburner (uses power)                                                                    |
+| Q / X, 1 / 2, or scroll         | Swap weapons                                                                                |
+| F / E / B                       | Drop a bomb (it explodes after 3 seconds and hurts everything within 120 px, including you) |
+| P / Esc                         | Pause                                                                                       |
+| M                               | Mute                                                                                        |
+| Touch                           | Left half moves, right half aims and fires; SWP and BMB buttons                             |
+
+On the start screen any key starts the game: 1 is easy, 3 is hard, anything else medium. The high score is kept in `localStorage`.
+
+## Development
+
+Tools are pinned in a Nix flake. Inside `nix develop`:
+
+| Helper  | What it does                                                            |
+| ------- | ----------------------------------------------------------------------- |
+| `dev`   | Serves the game at http://localhost:8085 with caching off (`server.py`) |
+| `check` | Biome lint and format check, `tsc -p .`, and all tests                  |
+| `fmt`   | Biome format and safe fixes                                             |
+| `build` | Copies the deployable files into `dist/`                                |
+
+Each helper runs `npm ci` the first time, then the matching `npm run` script. ES modules need a server, so opening `index.html` from disk does not work.
+
+Coding rules for people and agents are in `AGENTS.md`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    main["main.js and input.js (entry)"] --> platform["platform/ (browser APIs)"]
+    main --> ui["ui/ (canvas and DOM)"]
+    main --> core["core/ (game rules)"]
+    ui --> core
 ```
 
-### Smooth Camera System
-The camera uses **Linear Interpolation (Lerp)** scaled by delta time to smoothly pan towards the player's position:
-```javascript
-camera.x += ((player.x + player.w/2 - (canvas.width/gameScale)/2) - camera.x) * Math.min(1, 0.1 * dt);
-```
+- `core/` is pure: no DOM, clock, storage or `Math.random()`. The game state carries an injected `rng`, and `stepGame(game, controls, dt)` advances it by `dt` 60 Hz frames. Sounds are queued on `game.sounds` for the entry point to play.
+- `ui/` draws the state handed to it and writes HUD text that `core/hud.js` has already worked out.
+- `platform/` wraps storage, Web Audio, frame scheduling and device detection.
+- `main.js` owns the loop: read input, step, play sounds, save the high score, render. `input.js` maps browser events onto the input state.
+- `src/architecture.test.js` enforces these rules, and `src/ui/smoke.test.js` renders every screen in happy-dom.
 
-### Frustum Culling & Atmospheric Lighting
-To maintain high framerates despite the large 80x60 tile map, the rendering engine checks if a tile is within the camera's current viewport before drawing it. A radial gradient vignette centered on the player creates deep-space atmospheric lighting.
+| Core module                                                                   | Responsibility                                                                             |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `game.js`                                                                     | Game creation, the frame step, scenery animation, debris                                   |
+| `sectors.js`                                                                  | Deterministic 2400 px sectors, loaded 3x3 around the camera and dropped beyond two sectors |
+| `gravity.js`                                                                  | Pull and swirl strength for every attractor and object kind                                |
+| `hazards.js`                                                                  | Wormhole transit, black hole tides and horizons, stellar heat, pulsar beams, lava worlds   |
+| `ship.js`, `ai.js`, `weapons.js`                                              | Ships, enemy behaviour, guns, the bent laser, bombs                                        |
+| `projectiles.js`, `asteroids.js`, `crates.js`                                 | Bullets, destructible asteroids, supply crates                                             |
+| `spawning.js`, `camera.js`, `controls.js`, `hud.js`, `radar.js`, `lensing.js` | Enemy arrivals, view, input mapping, HUD text, radar blips, gravitational lensing          |
 
----
+## Mechanics
 
-## 2. Infinite Procedural Cosmos & Celestial Evolution (`map.js`)
-Spaceboy features an unconfined, ever-expanding infinite universe $(X, Y) \in (-\infty, +\infty)$ generated via deterministic seeded hash sectors ($2400 \times 2400\text{ px}$):
+### Time
 
-1. **Stellar Lifecycles & Gravitational Dynamics**:
-   - **Gravitational Wells**: Stars and planets exert mass-proportional Newtonian gravitational pull, curving flight paths, enabling slingshot orbital trajectories, and dragging debris.
-   - **Thermal & Radiation Hazards**:
-     - Entering a star's corona inflicts progressive thermal ablation damage to hull and shields.
-     - Pulsars sweep twin relativistic radiation beams across space that deliver high-energy EMP radiation bursts when intercepted.
-     - Direct impact with a star core results in complete stellar vaporization.
-     - Black holes impart frame-dragging Kerr swirl, quadratic tidal shear damage, and event horizon singularity collapse.
-   - **Lifecycles**: Blue Supergiants, Yellow Main Sequence (Sol), Red Supergiants, White Dwarfs, and Pulsars.
-2. **Planetary Systems**:
-   - **Gas Giants**: Massive atmospheric worlds with storm bands, tilted 3D concentric dust/ice rings, and deep gravitational wells.
-   - **Terrestrial Worlds**: Earth-like worlds with blue oceans, landmasses, cloud cover, and orbital gravity.
-   - **Lava & Ice Worlds**: Volcanic molten fissures (with atmospheric re-entry heat hazards) and crystalline azure glaciers.
-3. **Drifting Asteroid Belts**:
-   - Procedural irregular polygons with craters that experience gravitational pull from nearby stars, planets, and black holes. Fully destructible: shattering into smaller child fragments when blasted, dropping mineral credits (`W$`) or supply crates.
+Every update is scaled by `dt`, so the game plays the same at 60, 120 or 144 Hz. A long stall counts as at most four frames.
 
----
+### Universe
 
-## 3. Artificial Intelligence & Dynamic Space Combat (`entities.js`)
-Enemy Mercenaries roam deep space with state-machine logic, class specializations (Grunts, Assaults, Snipers), and dynamic evasion:
-- Classes dynamically avoid gravitational hazard zones and evade incoming projectile vectors.
-- Mercenary patrols ambiently deploy across sectors based on player position and bounty escalation.
+- Sector (0, 0) is the home system: a yellow star, an earth-like planet, a ringed gas giant, an asteroid belt and wormhole Alpha.
+- Sector (1, 1) holds the Gargantua black hole with orbiting asteroids. Sector (1, -1) holds wormhole Omega, Alpha's exit.
+- Other sectors roll for a black hole (12.5%) or a star system (52.5%): a blue supergiant, yellow star, red supergiant, white dwarf or pulsar, with one gas giant, terrestrial, ice or lava planet. Every one of them has an asteroid field.
+- A sector is the same every time it is generated, and asteroids you destroy stay destroyed.
 
----
+### Hazards
 
-## 4. Continuous Ambient Combat & Cosmic Telemetry (`game.js`, `entities.js`)
-- **Seamless Continuous Play**: No wave transitions or intermission freezes. Infinite deep-space roaming.
-- **Speed Telemetry in Light-Hours (`LH`)**: Speed HUD calibrated in Light-Hours (`LH`), dynamically measuring interstellar flight velocities.
-- **Tactical Deep-Space Radar**: $360^\circ$ circular scanner centered on the ship with concentric range rings, rotating sweep line, and distinct blips for black holes (vortex), stars (colored by lifecycle), planets, asteroids, wormholes, and hostile mercenaries.
+| Hazard                  | Effect                                                                                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Star and planet gravity | Pulls ships, asteroids and shots; surfaces and asteroids are solid and bounce you off                                                                                         |
+| Star corona             | Heat damage that rises towards the surface                                                                                                                                    |
+| Pulsar                  | Two sweeping beams that damage anything they cross                                                                                                                            |
+| Lava planet             | Heat damage close to the surface                                                                                                                                              |
+| Black hole              | Wide pull plus a swirl in the spin direction; inside the tidal radius ships are stretched and damaged; crossing the horizon is fatal; shots that come too close are swallowed |
+| Wormhole                | Gentle pull; flying into the throat costs 10 HP (4 with a deflector) and throws you out of the partner mouth with 25% extra speed                                             |
 
----
+A deflector shield, picked up from a crate, cuts hazard damage and bounces bullets other than torpedoes back.
 
-## 5. Web Audio API Procedural Synthesizer (`sound.js`)
-Zero-dependency procedural sound system generating retro sci-fi audio effects:
-- **Weapon SFX**: Snappy square/triangle wave bullet shots, pitch-swept lasers, and low-frequency torpedo launches.
-- **Explosions & Impacts**: Filtered white/brown noise buffer synthesis with exponential frequency decay.
-- **Tactile Feedback**: Shield deflection chimes, pickup fanfares, and wormhole transit audio.
+### Combat
 
----
+| Weapon  | Behaviour                                                                            |
+| ------- | ------------------------------------------------------------------------------------ |
+| Pistol  | Steady single shots                                                                  |
+| SMG     | Fast, slightly spread shots                                                          |
+| Laser   | Needs full power; a beam that bends around masses and pierces every ship in its path |
+| Torpedo | Slow, heavy, single use; the slot reverts to the pistol                              |
 
-## 6. Input, Kinematics & Toroidal Plasma Ring Propulsion (`input.js`, `entities.js`)
-- **Newtonian Kinematics & True 2D Recoil**:
-  - Weapons apply rigorous 2D vector recoil impulse ($\vec{v}_{\text{recoil}} = -F_{\text{recoil}} \cdot [\cos\theta, \sin\theta]$) across both axes. Firing North-East pushes the ship strictly South-West.
-- **Toroidal Fusion Accelerator Plasma Ring**:
-  - Eliminates mechanical nozzle bells in favor of a magnetic confinement plasma torus mounted on aft pylons ($x = 24\text{ px}$).
-  - Cohesive color palettes: pure white fusion core (`#ffffff`) with electric cyan aura (`#38bdf8`) for cruising, and solar amber aura (`#f59e0b`) for boost overdrive.
-  - Relativistic exhaust wake with concentric magnetic pinch rings (Mach ripples) and collimated streak particles (`FusionParticle`).
-- **Cross-Platform Controls**:
-  - **Desktop**: Layout-agnostic WASD/Arrows thruster vectoring, mouse targeting, and hotkeys.
-  - **Mobile Twin-Stick**: Dual analog touchsticks with dynamic clean floating modes.
-- **Responsive Layout**: Zero-collision grid architecture across all device aspect ratios.
+Every shot pushes the ship backwards. Enemies come in three classes: grunts, assaults that charge, and long-range snipers. They dodge incoming fire, and more of them arrive as your kill count grows. Asteroids pay a bounty or drop a crate (health, deflector, bombs or a weapon).
 
----
+### Rendering
 
-## 7. Wormholes vs. Kerr Rotating Black Holes (`game.js`, `map.js`, `entities.js`)
-
-### Traversable Wormholes (Einstein-Rosen Bridges)
-- Connects far-flung cosmic sectors with instantaneous space folding.
-- **Escapable Gravity Well**: Pull radius capped at $140\text{ px}$ with gentle acceleration ($0.45\text{ px/f}$), easily overpowered by thrusters ($1.2\text{ px/f}$).
-- **Exterior Ejection**: Emerging entities are safely ejected $38\text{ px}$ outside the throat with outward velocity ($5.5\text{ px/f}$) and grant a 1-second immunity window to prevent portal trapping.
-
-### Supermassive Kerr Rotating Black Holes
-- **Frame Dragging (Ergosphere Swirl)**: Rotating spacetime imparts tangential swirl velocity $(\vec{v}_{\text{tangential}} = \vec{v}_{\text{swirl}} \cdot \text{spin})$ dragging matter into an accretion vortex.
-- **Tidal Spaghettification**: Inside the tidal radius ($r < 200\text{ px}$), differential gravity stretches entities radially ($1.2\times - 3.8\times$) and compresses them tangentially.
-- **Tidal Strain**: Quadratic tidal shear damage inflicts escalating hull damage as ships approach the horizon.
-- **Singularity Infall**: Crossing the event horizon ($r \le 42\text{ px}$) causes complete singularity collapse.
-- **Doppler-Beamed Accretion Disk**: Approaching matter streams are blueshifted (bright cyan-white), while receding streams are redshifted (amber-crimson).
-
+Two parallax star layers, culling to the view, gravitational lensing of background stars, a vignette around the player and a radar with a 2600 px range.

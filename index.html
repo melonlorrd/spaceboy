@@ -9,10 +9,10 @@
 <body>
     <header id="hud-header">
         <div id="top-left-controls">
-            <button id="touch-toggle" class="ctrl-btn" tabindex="-1">DESKTOP</button>
-            <button id="sound-toggle" class="ctrl-btn" tabindex="-1">AUDIO: ON</button>
-            <button id="pause-toggle" class="ctrl-btn" tabindex="-1">PAUSE</button>
-            <button id="fullscreen-toggle" class="ctrl-btn" tabindex="-1">FULL</button>
+            <button type="button" id="touch-toggle" class="ctrl-btn" tabindex="-1">DESKTOP</button>
+            <button type="button" id="sound-toggle" class="ctrl-btn" tabindex="-1">AUDIO: ON</button>
+            <button type="button" id="pause-toggle" class="ctrl-btn" tabindex="-1">PAUSE</button>
+            <button type="button" id="fullscreen-toggle" class="ctrl-btn" tabindex="-1">FULL</button>
         </div>
 
         <div id="ui-top">
@@ -56,8 +56,8 @@
 
     <!-- Mobile Quick Action Buttons (Positioned neatly above right stick) -->
     <div id="mobile-actions" style="display: none;">
-        <button id="swp-btn" class="mob-btn" tabindex="-1">SWP</button>
-        <button id="bmb-btn" class="mob-btn" tabindex="-1">BMB</button>
+        <button type="button" id="swp-btn" class="mob-btn" tabindex="-1">SWP</button>
+        <button type="button" id="bmb-btn" class="mob-btn" tabindex="-1">BMB</button>
     </div>
 
     <canvas id="gameCanvas" tabindex="0"></canvas>
@@ -67,13 +67,13 @@
             <h1 style="color: #f1c40f; font-size: 2.2em;">MISSION PAUSED</h1>
             <p style="color: #bdc3c7; margin-bottom: 20px;">Take a breather, Spaceboy.</p>
             <div style="display: flex; gap: 15px; justify-content: center;">
-                <button id="resume-btn" class="ctrl-btn main-btn" tabindex="-1" style="border-color: #2ecc71; color: #2ecc71;">RESUME</button>
-                <button onclick="location.reload()" class="ctrl-btn main-btn" tabindex="-1" style="border-color: #e74c3c; color: #e74c3c;">ABORT</button>
+                <button type="button" id="resume-btn" class="ctrl-btn main-btn" tabindex="-1" style="border-color: #2ecc71; color: #2ecc71;">RESUME</button>
+                <button type="button" id="abort-btn" class="ctrl-btn main-btn" tabindex="-1" style="border-color: #e74c3c; color: #e74c3c;">ABORT</button>
             </div>
         </div>
     </div>
 
-    <button id="restart-btn" class="ctrl-btn" tabindex="-1" style="display: none; position: absolute; top: 62%; left: 50%; transform: translate(-50%, -50%); font-size: 18px; padding: 12px 28px; border: 2px solid #e74c3c; color: #e74c3c; background: rgba(20, 5, 5, 0.95); z-index: 20;">RESTART MISSION</button>
+    <button type="button" id="restart-btn" class="ctrl-btn" tabindex="-1" style="display: none; position: absolute; top: 62%; left: 50%; transform: translate(-50%, -50%); font-size: 18px; padding: 12px 28px; border: 2px solid #e74c3c; color: #e74c3c; background: rgba(20, 5, 5, 0.95); z-index: 20;">RESTART MISSION</button>
 
     <div id="loader-screen" class="loader-overlay">
         <div class="loader-content">
@@ -92,9 +92,9 @@
                 <p>Navigate an infinite, ever-expanding cosmos! Explore star systems across different lifecycles, gas giants with planetary rings, asteroid belts, and escapable wormholes. Beware of spinning supermassive black holes whose Kerr ergosphere drags spacetime and spaghettifies matter!</p>
             </div>
             <div class="difficulty-selection" style="display: flex; gap: 10px; justify-content: center;">
-                <button class="ctrl-btn main-btn start-diff-btn" data-diff="easy" tabindex="-1">EASY</button>
-                <button class="ctrl-btn main-btn start-diff-btn" data-diff="medium" tabindex="-1">MEDIUM</button>
-                <button class="ctrl-btn main-btn start-diff-btn" data-diff="hard" tabindex="-1">HARD</button>
+                <button type="button" class="ctrl-btn main-btn start-diff-btn" data-diff="easy" tabindex="-1">EASY</button>
+                <button type="button" class="ctrl-btn main-btn start-diff-btn" data-diff="medium" tabindex="-1">MEDIUM</button>
+                <button type="button" class="ctrl-btn main-btn start-diff-btn" data-diff="hard" tabindex="-1">HARD</button>
             </div>
             <p style="color: #2ecc71; font-weight: bold; font-size: 14px; margin-top: 14px; letter-spacing: 1px;">
                 PRESS [ENTER], [SPACE], OR ANY KEY TO LAUNCH
@@ -102,11 +102,6 @@
         </div>
     </div>
 
-    <script src="globals.js?v=20261001_final"></script>
-    <script src="sound.js?v=20261001_final"></script>
-    <script src="input.js?v=20261001_final"></script>
-    <script src="map.js?v=20261001_final"></script>
-    <script src="entities.js?v=20261001_final"></script>
-    <script src="game.js?v=20261001_final"></script>
+    <script type="module" src="src/main.js"></script>
 </body>
 </html>
