@@ -232,12 +232,13 @@
  * (centre to centre), and how much faster (or, if negative, slower) the ship leaves than it arrived.
  * @typedef {{name: string, point: Vec, distance: number, radius: number, gain: number}} Flyby
  *
- * A soft patch of the distant sky, placed by fractions of the screen along and across the galactic band.
+ * A star of the distant sky, placed by fractions of the screen along and across the galactic band.
  * @typedef {{along: number, across: number, size: number, color: string}} SkyCloud
  *
- * The distant sky: the galactic band at angle, its glow, dust, nebulae and stars, and far galaxies placed by screen fraction.
+ * The distant sky: the galactic band at angle, whose glow is drawn from noise seeded by seed, its stars, and far
+ * galaxies placed by screen fraction.
  * @typedef {{
- *   angle: number, clouds: SkyCloud[], lanes: SkyCloud[], nebulae: SkyCloud[], stars: SkyCloud[],
+ *   angle: number, seed: number, stars: SkyCloud[],
  *   galaxies: {x: number, y: number, size: number, tilt: number, flatten: number, color: string}[],
  * }} Sky
  *

@@ -189,7 +189,7 @@ test('canvas drawing never receives NaN, Infinity or bad text', async (t) => {
         await t.test(String(name), () => {
             const game = /** @type {() => import('../types.js').Game} */ (make)();
             const world = recordingContext();
-            drawSky(world.ctx, createSky(), 1280, 800);
+            drawSky(world.ctx, createSky(), 1280, 800, fakeSurface);
             const nav = navigation(game);
             const aim = targeting(game);
             const surfaces = {sky: null, bloom: fakeSurface(320, 200), sprites: createSprites(fakeSurface)};

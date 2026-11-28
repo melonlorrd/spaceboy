@@ -3,18 +3,21 @@
 import {WORLD_SCALE} from '../core/gravity.js';
 import {bodyLabel} from '../core/navigation.js';
 import {HULL_MELTING_K} from '../core/sectors.js';
+import {skyGlow} from '../core/sky.js';
+import {paintPixels} from './sprites.js';
 
 /**
  * @typedef {import('../types.js').Game} Game
  * @typedef {import('../types.js').Nav} Nav
  * @typedef {import('../types.js').Sky} Sky
- * @typedef {import('../types.js').SkyCloud} SkyCloud
  * @typedef {import('../types.js').Vec} Vec
  */
 
 const TAU = Math.PI * 2;
 const FONT = '"Iosevka Charon", sans-serif';
-const SPACE_COLOR = '#030306';
+const SPACE_COLOR = '#020203';
+/** The band's glow is worked out at this fraction of the screen's resolution; it is smooth, so nothing is lost. */
+const SKY_DOWNSCALE = 4;
 const ORBIT_COLOR = 'rgba(148, 197, 255, 0.14)';
 const LABEL_COLOR = 'rgba(200, 225, 255, 0.6)';
 const CLASS_COLOR = 'rgba(125, 211, 252, 0.45)';
@@ -35,41 +38,31 @@ const PATH_COLORS = {
 };
 
 /**
- * Paints the distant sky once for a screen size: the galactic band's glow, its stars and dust lanes, red and teal
- * nebulae, and far galaxies. It never moves, because it is effectively at infinity.
+ * Paints the distant sky once for a screen size: the galactic band's faint glow from core, worked out at a quarter of
+ * the resolution and smoothed up, then its stars and a few far galaxies, crisp on top. It never moves, because it is
+ * effectively at infinity.
  * @param {CanvasRenderingContext2D} ctx
  * @param {Sky} sky
  * @param {number} width
  * @param {number} height
+ * @param {import('./sprites.js').MakeSurface} make
  */
-export function drawSky(ctx, sky, width, height) {
+export function drawSky(ctx, sky, width, height, make) {
     ctx.save();
     ctx.fillStyle = SPACE_COLOR;
     ctx.fillRect(0, 0, width, height);
+    const glow = make(Math.max(1, Math.ceil(width / SKY_DOWNSCALE)), Math.max(1, Math.ceil(height / SKY_DOWNSCALE)));
+    paintPixels(glow, (pixels) => skyGlow(pixels, sky, width, height));
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(glow.canvas, 0, 0, width, height);
+
     const span = Math.hypot(width, height);
     ctx.translate(width / 2, height / 2);
     ctx.rotate(sky.angle);
-    const place = (/** @type {SkyCloud} */ c) => ({x: (c.along - 0.5) * span, y: c.across * span});
-
-    ctx.globalCompositeOperation = 'lighter';
-    for (const cloud of [...sky.clouds, ...sky.nebulae]) {
-        const at = place(cloud);
-        softDisc(ctx, at.x, at.y, cloud.size * span, cloud.color);
-    }
     for (const star of sky.stars) {
-        const at = place(star);
         ctx.fillStyle = star.color;
-        ctx.fillRect(at.x, at.y, star.size, star.size);
-    }
-
-    ctx.globalCompositeOperation = 'source-over';
-    for (const lane of sky.lanes) {
-        const at = place(lane);
-        ctx.save();
-        ctx.translate(at.x, at.y);
-        ctx.scale(1, 0.3);
-        softDisc(ctx, 0, 0, lane.size * span, lane.color);
-        ctx.restore();
+        ctx.fillRect((star.along - 0.5) * span, star.across * span, star.size, star.size);
     }
     ctx.restore();
 
@@ -79,8 +72,8 @@ export function drawSky(ctx, sky, width, height) {
         ctx.rotate(galaxy.tilt);
         ctx.scale(1, galaxy.flatten);
         const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, galaxy.size);
-        grad.addColorStop(0, 'rgba(255, 250, 240, 0.7)');
-        grad.addColorStop(0.25, galaxy.color);
+        grad.addColorStop(0, 'rgba(255, 248, 236, 0.45)');
+        grad.addColorStop(0.3, galaxy.color);
         grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -312,21 +305,4 @@ function label(ctx, x, y, name, kind) {
     ctx.fillStyle = CLASS_COLOR;
     ctx.font = `8px ${FONT}`;
     ctx.fillText(kind, x, y + 11);
-}
-
-/**
- * @param {CanvasRenderingContext2D} ctx
- * @param {number} x
- * @param {number} y
- * @param {number} radius
- * @param {string} color
- */
-function softDisc(ctx, x, y, radius, color) {
-    const grad = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    grad.addColorStop(0, color);
-    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, TAU);
-    ctx.fill();
 }

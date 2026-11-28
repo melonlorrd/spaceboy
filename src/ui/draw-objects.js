@@ -115,8 +115,9 @@ export function drawCrate(ctx, crate, light, timeMs) {
  * @param {CanvasRenderingContext2D} ctx
  * @param {Projectile} p
  * @param {boolean} fromPlayer
+ * @param {import('../types.js').Vec} viewer the velocity of the camera's subject: streaks show motion as it sees it
  */
-export function drawProjectile(ctx, p, fromPlayer) {
+export function drawProjectile(ctx, p, fromPlayer, viewer) {
     if (p.kind === 'laser') {
         drawBeam(ctx, p.paths, p.own);
         ctx.fillStyle = '#fff4ea';
@@ -128,7 +129,7 @@ export function drawProjectile(ctx, p, fromPlayer) {
         return;
     }
     if (p.kind === 'torpedo') {
-        const angle = Math.atan2(p.vy - p.owner.vy, p.vx - p.owner.vx);
+        const angle = Math.atan2(p.vy - viewer.y, p.vx - viewer.x);
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(angle);
@@ -157,8 +158,11 @@ export function drawProjectile(ctx, p, fromPlayer) {
         }
         return;
     }
-    const speed = Math.hypot(p.vx, p.vy) || 1;
-    const tail = {x: p.x - (p.vx / speed) * BOLT_LENGTH, y: p.y - (p.vy / speed) * BOLT_LENGTH};
+    const rx = p.vx - viewer.x;
+    const ry = p.vy - viewer.y;
+    const speed = Math.hypot(rx, ry) || 1;
+    const length = Math.min(BOLT_LENGTH, speed * 1.5);
+    const tail = {x: p.x - (rx / speed) * length, y: p.y - (ry / speed) * length};
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';

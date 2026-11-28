@@ -112,7 +112,7 @@ export function drawWorld(ctx, game, nav, aim, hud, timeMs, surfaces) {
         }
     }
     for (const projectile of game.projectiles) {
-        drawProjectile(ctx, projectile, projectile.kind !== 'laser' && projectile.owner === player);
+        drawProjectile(ctx, projectile, projectile.kind !== 'laser' && projectile.owner === player, {x: player.vx, y: player.vy});
     }
     for (const particle of game.particles) {
         drawParticle(ctx, particle);

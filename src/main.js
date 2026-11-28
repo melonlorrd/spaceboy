@@ -112,7 +112,7 @@ function resize() {
     Object.assign(view, {width: canvas.width, height: canvas.height, scale: viewScale(window.innerWidth)});
     skyCanvas.width = canvas.width;
     skyCanvas.height = canvas.height;
-    drawSky(skyCtx, sky, canvas.width, canvas.height);
+    drawSky(skyCtx, sky, canvas.width, canvas.height, makeSurface);
     bloom.canvas.width = Math.ceil(canvas.width / BLOOM_DOWNSCALE);
     bloom.canvas.height = Math.ceil(canvas.height / BLOOM_DOWNSCALE);
 }

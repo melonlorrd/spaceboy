@@ -18,6 +18,8 @@ const TAU = Math.PI * 2;
 const SPRITE = 84;
 const LIGHT_STEPS = 16;
 const STRETCH_VISIBLE = 1.05;
+/** However dark the place, the camera's exposure keeps a suited figure readable against black space. */
+const MAX_DARKNESS = 0.55;
 const DARK_METAL = '#3d4147';
 const RADIATOR = '#2f343a';
 const RADIATOR_RIB = 'rgba(150, 160, 170, 0.25)';
@@ -105,7 +107,7 @@ export function drawShip(ctx, ship, light, sprites, timeMs) {
         paintHull(s, design, ship.color, ship.radiators, (bin / LIGHT_STEPS) * TAU),
     );
     ctx.drawImage(hull.canvas, -SPRITE / 2, -SPRITE / 2);
-    const darkness = Math.max(0, Math.min(0.88, 1 - exposureFor(light.intensity)));
+    const darkness = Math.max(0, Math.min(MAX_DARKNESS, 1 - exposureFor(light.intensity)));
     if (darkness > 0.02) {
         overlay(ctx, sprites, design, ship.radiators, '#000000', darkness);
     }
