@@ -7,9 +7,12 @@ import {test} from 'node:test';
 import {Window} from 'happy-dom';
 
 import {hudView} from '../core/hud.js';
+import {navigation} from '../core/navigation.js';
 import {radarBlips} from '../core/radar.js';
+import {createSky} from '../core/sky.js';
 import {touchLayout} from '../core/touch.js';
 import {idleControls, recordingContext, runFrames, testGame} from '../testing.js';
+import {drawSky} from './draw-nav.js';
 import {drawRadar} from './draw-radar.js';
 import {drawDeathScreen, drawWorld} from './draw-world.js';
 import {isOverlayVisible, renderHud, renderSoundButton, setOverlay} from './hud.js';
@@ -151,7 +154,8 @@ test('canvas drawing never receives NaN, Infinity or bad text', async (t) => {
         await t.test(String(name), () => {
             const game = /** @type {() => import('../types.js').Game} */ (make)();
             const world = recordingContext();
-            drawWorld(world.ctx, game, 12345);
+            drawSky(world.ctx, createSky(), 1280, 800);
+            drawWorld(world.ctx, game, navigation(game), 12345, null);
             drawDeathScreen(world.ctx, game.view, game);
             const radar = recordingContext();
             drawRadar(radar.ctx, {width: 160, height: 120}, radarBlips(game), {

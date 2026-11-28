@@ -213,7 +213,7 @@ function drawStar(ctx, body) {
         drawSpikes(ctx, body, glow);
     } else {
         drawGranulation(ctx, body, random);
-        drawProminences(ctx, body, random, glow);
+        drawProminences(ctx, body, random);
     }
 }
 
@@ -289,9 +289,8 @@ function drawGranulation(ctx, body, random) {
  * @param {CanvasRenderingContext2D} ctx
  * @param {Body} body
  * @param {Random} random
- * @param {(alpha: number) => string} glow
  */
-function drawProminences(ctx, body, random, glow) {
+function drawProminences(ctx, body, random) {
     const {x, y, radius: r} = body;
     ctx.save();
     ctx.lineCap = 'round';

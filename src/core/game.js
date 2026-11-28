@@ -7,7 +7,7 @@ import {followPlayer, screenToWorld, updateShake, viewCenter} from './camera.js'
 import {updateCrates} from './crates.js';
 import {DIFFICULTIES} from './difficulty.js';
 import {updateParticles, updateTexts} from './effects.js';
-import {circularSpeedBlackHole} from './gravity.js';
+import {circularSpeedBlackHole, clocks} from './gravity.js';
 import {applyHazards} from './hazards.js';
 import {moveFreely} from './motion.js';
 import {updateProjectiles} from './projectiles.js';
@@ -53,6 +53,7 @@ export function createGame({difficulty, rng, view, highScore}) {
         // Starts unscaled, so on small screens the camera visibly eases into place on the first frames.
         camera: {x: player.x + player.w / 2 - view.width / 2, y: player.y + player.h / 2 - view.height / 2},
         time: 0,
+        shipTime: 0,
         shake: 0,
         shakeOffset: {x: 0, y: 0},
         radarSweep: 0,
@@ -107,6 +108,9 @@ export function isOver(game) {
  */
 export function stepGame(game, controls, dt) {
     game.time += dt;
+    const player = game.ships[0];
+    const c = centerOf(player);
+    game.shipTime += dt * clocks(game, c.x, c.y, player.vx, player.vy).rate;
     const center = viewCenter(game);
     updateSectors(game, center.x, center.y);
     updateOrbits(game);

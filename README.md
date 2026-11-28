@@ -48,19 +48,21 @@ flowchart LR
 - `main.js` owns the loop: read input, step, play sounds, save the high score, render. `input.js` maps browser events onto the input state.
 - `src/architecture.test.js` enforces these rules, and `src/ui/smoke.test.js` renders every screen in happy-dom.
 
-| Core module                                                     | Responsibility                                                                                    |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `game.js`                                                       | Game creation, the frame step, accretion disks and other scenery, debris                          |
-| `sectors.js`                                                    | Deterministic 2400 px sectors, loaded 3x3 around the camera and dropped beyond two; planet orbits |
-| `gravity.js`                                                    | The units, Newtonian and black hole gravity, frame dragging, tides, light bending, the integrator |
-| `motion.js`                                                     | Moving anything in free fall: through a wormhole throat or under gravity                          |
-| `wormholes.js`                                                  | Ellis wormhole geodesics, mouth pairing, throat tides                                             |
-| `blackbody.js`                                                  | Blackbody colour from temperature, accretion disk temperature                                     |
-| `lensing.js`                                                    | Thin-lens images of background stars                                                              |
-| `hazards.js`                                                    | Tides, event horizons, stellar heat, pulsar beams, lava worlds, wormhole transit                  |
-| `ship.js`, `ai.js`, `weapons.js`                                | Ships and their flight computer, enemy behaviour, guns, the laser, bombs                          |
-| `projectiles.js`, `asteroids.js`, `crates.js`                   | Bullets, destructible asteroids, supply crates                                                    |
-| `spawning.js`, `camera.js`, `controls.js`, `hud.js`, `radar.js` | Enemy arrivals, view, input mapping, HUD text, radar blips                                        |
+| Core module                                                     | Responsibility                                                                                      |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `game.js`                                                       | Game creation, the frame step, accretion disks and other scenery, debris                            |
+| `sectors.js`                                                    | Deterministic 2400 px sectors, loaded 3x3 around the camera and dropped beyond two; planet orbits   |
+| `gravity.js`                                                    | The units, Newtonian and black hole gravity, frame dragging, tides, light bending, the integrator   |
+| `motion.js`                                                     | Moving anything in free fall: through a wormhole throat or under gravity                            |
+| `wormholes.js`                                                  | Ellis wormhole geodesics, mouth pairing, throat tides                                               |
+| `blackbody.js`                                                  | Blackbody colour from temperature, accretion disk temperature                                       |
+| `lensing.js`                                                    | Thin-lens images of background stars                                                                |
+| `navigation.js`                                                 | Location and spectral class, orbit elements, thrust-to-weight, hull temperature, clocks, coast path |
+| `sky.js`                                                        | The distant galaxy band, nebulae and far galaxies, the same in every game                           |
+| `hazards.js`                                                    | Tides, event horizons, stellar heat, pulsar beams, lava worlds, wormhole transit                    |
+| `ship.js`, `ai.js`, `weapons.js`                                | Ships and their flight computer, enemy behaviour, guns, the laser, bombs                            |
+| `projectiles.js`, `asteroids.js`, `crates.js`                   | Bullets, destructible asteroids, supply crates                                                      |
+| `spawning.js`, `camera.js`, `controls.js`, `hud.js`, `radar.js` | Enemy arrivals, view, input mapping, HUD text, radar blips                                          |
 
 ## Mechanics
 
@@ -109,9 +111,29 @@ Solid planets and asteroids bounce you off. A deflector shield, picked up from a
 
 Enemies come in three classes: grunts, assaults that charge, and long-range snipers. They fly with the same flight computer as you, dodge incoming fire, and more of them arrive as your kill count grows. Asteroids pay a bounty or drop a crate (health, deflector, bombs or a weapon).
 
+### Instruments
+
+The HUD reads like ship instruments, all worked out from the physics:
+
+| Readout    | What it shows                                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------------------------- |
+| HULL, PWR  | Segmented gauges that pulse red below 30%                                                                           |
+| VEL        | Speed as a fraction of the speed of light                                                                           |
+| Location   | The wormhole or planet you are at, else the star or black hole pulling hardest, else interstellar space             |
+| Class      | Morgan–Keenan spectral type for stars (the Sun is G2V), white dwarf class, black hole mass and spin                 |
+| RANGE      | Distance in AU (1 AU is Terra Nova's orbit, 583 px), or in rs near a black hole                                     |
+| TWR        | Engine thrust over local gravity; below 1 the flight computer cannot hold you                                       |
+| Orbit      | Periapsis, apoapsis and period of the Kepler orbit you are on, or an escape with its speed at infinity, or a plunge |
+| HULL K     | The temperature the hull settles at from starlight and the 2.7 K cosmic background                                  |
+| SHIP, UNIV | Your own clock against the universe's, and the rate yours runs at, slowed by gravity and speed                      |
+
+Alarms appear for a coast path into a horizon or an impact within 2 seconds, engines that cannot hold, a hull near its melting point, tidal stress near the hull's limit and strong time dilation. The nav panel shrinks to the location on phones and hides on short landscape screens.
+
 ### Rendering
 
-Two parallax star layers, culling to the view, gravitational lensing of background stars, a vignette around the player and a radar with a 2600 px range. Surface detail is seeded from each object's name, so it looks the same every frame and every visit.
+Behind everything is the distant sky: our galaxy's disc as a faint band with dust lanes, red hydrogen-alpha and teal oxygen nebulae, and far galaxies. It is painted once per screen size and never moves, because it is effectively at infinity. In front of it are two parallax star layers, gravitational lensing of background stars, a vignette around the player and a radar with a 2600 px range. Surface detail is seeded from each object's name, so it looks the same every frame and every visit.
+
+In the world, planets show their orbits, and stars, planets, black holes and wormholes carry their name and class. Your coast path (where you would go with the engines off) is drawn with its periapsis and apoapsis, green when it is safe and red when it ends in a horizon or an impact. Near a black hole its horizon, photon sphere and innermost stable orbit are marked; deeper in its well the sky turns blue and the hole's side of the screen darkens, as its shadow takes up more of the sky. A hull heating towards its melting point glows at the screen edges.
 
 | Object      | Look                                                                                                                                                                   |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -153,29 +175,35 @@ Ship speeds are about 0.1 c. Star and planet masses are realistic (an Earth is 3
 | Tides             | 2GM / r³ across the ship's length; 2GM / (r − rs)³ at black holes; v² b0² / r⁴ in a wormhole throat                 |
 | Heat              | Stefan–Boltzmann and the inverse-square law; a hull fails above titanium's melting point, 1941 K                    |
 | Colour            | Planck spectrum through the CIE 1931 colour-matching functions to sRGB                                              |
+| Hull temperature  | Radiative balance: T⁴ = 2.7⁴ + Σ T★⁴ R² / 4d², which reaches the melting point exactly at a star's heat reach       |
+| Clocks            | dτ/dt = √(1 − Σ rs / r − v² / c²); a still observer sees the sky blueshifted by 1 / √(1 − Σ rs / r)                 |
+| Orbit readout     | Osculating Kepler elements from position and velocity around the mass pulling hardest                               |
 | Accretion disks   | Shakura–Sunyaev temperature with gravitational redshift; the peak scales as M^(−1/4) from 10⁷ K at 10 suns          |
 
 ### Approximation ledger
 
 Each departure from the real equations, why it is there, and when it shows.
 
-| Approximation                                                   | Real physics                                               | Why                                            | When it breaks                                                                                   |
-| --------------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Scale compression                                               | Stars are ~10⁵ star radii apart; ships are ~10⁻⁸ of a star | A 1:1 universe is empty darkness               | Ships are almost star-sized, so stellar tides on them are large                                  |
-| 2D plane with 3D gravity                                        | 3D space                                                   | Top-down game                                  | No inclined orbits                                                                               |
-| Test particles                                                  | Everything pulls everything                                | Cost                                           | Ships never perturb planets or each other                                                        |
-| Kepler rails for planets                                        | N-body                                                     | Determinism and cost                           | No perturbations or resonances; orbits are circular                                              |
-| Gravity only from loaded sectors                                | Gravity has infinite range                                 | Cost                                           | A small jump in force when a distant sector loads, under 0.01 px/frame²                          |
-| Paczyński–Wiita and Lense–Thirring                              | The Kerr metric                                            | Simple, gets the ISCO right                    | The innermost stable orbit does not shrink with spin                                             |
-| Newtonian kinematics                                            | Special relativity                                         | Speeds stay near 0.1 c                         | Plunges near a horizon reach 0.5 c with no time dilation                                         |
-| Superposed photon bending                                       | Null geodesics in the combined spacetime                   | Lenses are far apart                           | Two masses close together                                                                        |
-| Thin lens, strongest lens only                                  | Full ray tracing                                           | One star at a time on a canvas                 | No photon ring images; overlapping lenses                                                        |
-| Lens distance `LENS_DISTANCE` = 1500 px                         | The real observer distance                                 | A viewing choice, not a physical claim         | It sets how large lensing looks on screen                                                        |
-| Static wormhole mouths, no gravity inside the transition radius | Mouths would orbit and feel gravity                        | Simplicity                                     | Near a star the throat region ignores its pull                                                   |
-| Hull damage and tolerances                                      | Material failure                                           | A game needs hit points                        | Tolerances are chosen, not derived                                                               |
-| Flight computer                                                 | A real autopilot with sensors and lag                      | Playable controls without drag                 | It knows gravity exactly                                                                         |
-| Unlimited reaction mass for cruising                            | The rocket equation                                        | Arcade play                                    | The main drive never runs dry; the afterburner pays power per delta-v and the reactor refills it |
-| Star mix                                                        | Red dwarfs ~75%, giants and remnants under 1%              | A run should meet every kind                   | Giants, pulsars and white dwarfs are far too common                                              |
-| Neutron star thermal glow left out                              | ~10⁶ K at a 10 km radius                                   | At its compressed size it would fry everything | Pulsars do not heat the hull, only their beams hurt                                              |
-| Lava world atmosphere                                           | Convective and radiative heating                           | Gameplay hazard                                | Damage profile is chosen, not derived                                                            |
-| Disk gas drift and tone curve                                   | Viscous inflow is far slower; brightness spans T⁴          | Keeps the disk visibly alive and visible       | Gas spirals in in seconds                                                                        |
+| Approximation                                                   | Real physics                                                                       | Why                                            | When it breaks                                                                                   |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Scale compression                                               | Stars are ~10⁵ star radii apart; ships are ~10⁻⁸ of a star                         | A 1:1 universe is empty darkness               | Ships are almost star-sized, so stellar tides on them are large                                  |
+| 2D plane with 3D gravity                                        | 3D space                                                                           | Top-down game                                  | No inclined orbits                                                                               |
+| Test particles                                                  | Everything pulls everything                                                        | Cost                                           | Ships never perturb planets or each other                                                        |
+| Kepler rails for planets                                        | N-body                                                                             | Determinism and cost                           | No perturbations or resonances; orbits are circular                                              |
+| Gravity only from loaded sectors                                | Gravity has infinite range                                                         | Cost                                           | A small jump in force when a distant sector loads, under 0.01 px/frame²                          |
+| Paczyński–Wiita and Lense–Thirring                              | The Kerr metric                                                                    | Simple, gets the ISCO right                    | The innermost stable orbit does not shrink with spin                                             |
+| Newtonian kinematics                                            | Special relativity                                                                 | Speeds stay near 0.1 c                         | Plunges near a horizon reach 0.5 c with no time dilation                                         |
+| Superposed photon bending                                       | Null geodesics in the combined spacetime                                           | Lenses are far apart                           | Two masses close together                                                                        |
+| Thin lens, strongest lens only                                  | Full ray tracing                                                                   | One star at a time on a canvas                 | No photon ring images; overlapping lenses                                                        |
+| Lens distance `LENS_DISTANCE` = 1500 px                         | The real observer distance                                                         | A viewing choice, not a physical claim         | It sets how large lensing looks on screen                                                        |
+| Static wormhole mouths, no gravity inside the transition radius | Mouths would orbit and feel gravity                                                | Simplicity                                     | Near a star the throat region ignores its pull                                                   |
+| Hull damage and tolerances                                      | Material failure                                                                   | A game needs hit points                        | Tolerances are chosen, not derived                                                               |
+| Flight computer                                                 | A real autopilot with sensors and lag                                              | Playable controls without drag                 | It knows gravity exactly                                                                         |
+| Unlimited reaction mass for cruising                            | The rocket equation                                                                | Arcade play                                    | The main drive never runs dry; the afterburner pays power per delta-v and the reactor refills it |
+| Star mix                                                        | Red dwarfs ~75%, giants and remnants under 1%                                      | A run should meet every kind                   | Giants, pulsars and white dwarfs are far too common                                              |
+| Neutron star thermal glow left out                              | ~10⁶ K at a 10 km radius                                                           | At its compressed size it would fry everything | Pulsars do not heat the hull, only their beams hurt                                              |
+| Lava world atmosphere                                           | Convective and radiative heating                                                   | Gameplay hazard                                | Damage profile is chosen, not derived                                                            |
+| Disk gas drift and tone curve                                   | Viscous inflow is far slower; brightness spans T⁴                                  | Keeps the disk visibly alive and visible       | Gas spirals in in seconds                                                                        |
+| Hot hulls near stars                                            | A star's size is about 17 times larger next to its planets' orbits than in reality | Stars big enough to see and fly around         | The hull is about 1150 K at the home planet's distance, where Earth sits at about 280 K          |
+| Kepler readout near black holes                                 | The full relativistic orbit                                                        | One readable orbit                             | Close to a hole the integrated coast path takes over and the readout says plunging               |
+| Fixed galaxy backdrop                                           | Parallax across many light years                                                   | The ship never travels that far                | Never visible in play                                                                            |

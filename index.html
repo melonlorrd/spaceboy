@@ -15,27 +15,26 @@
             <button type="button" id="fullscreen-toggle" class="ctrl-btn" tabindex="-1">FULL</button>
         </div>
 
-        <div id="ui-top">
-            <div class="min-stat">
-                <span style="color: #e74c3c;">HP:</span> <span id="health-val" style="min-width: 36px;">100%</span>
+        <div id="ui-top" class="panel">
+            <div class="min-stat gauge">
+                <span class="label">HULL</span>
+                <span class="gauge-track"><span class="gauge-fill" id="health-bar"></span></span>
+                <span id="health-val" class="gauge-val">100%</span>
             </div>
-            <div class="min-stat">
-                <span style="color: #3498db;">PWR:</span> <span id="fuel-val" style="min-width: 36px;">100%</span>
-            </div>
-            <div class="min-stat stat-divider" style="color: #2ecc71;">
-                SPD: <span id="speed-val" style="min-width: 58px; display: inline-block;">0.000 c</span>
+            <div class="min-stat gauge power">
+                <span class="label">PWR</span>
+                <span class="gauge-track"><span class="gauge-fill" id="fuel-bar"></span></span>
+                <span id="fuel-val" class="gauge-val">100%</span>
             </div>
             <div class="min-stat stat-divider">
-                <span id="weapon-name">PISTOL</span> <span style="color: #7f8c8d;">|</span> BOMBS: <span id="bomb-count" style="color:#e74c3c;">5</span>
+                <span class="label">VEL</span> <span id="speed-val" class="value speed">0.000 c</span>
             </div>
-            <div class="min-stat stat-divider" id="status-effect" style="display: none; color: #9b59b6;">
-                DEFLECTOR: 60S
+            <div class="min-stat stat-divider">
+                <span id="weapon-name" class="value">PISTOL</span> <span class="label">BMB</span> <span id="bomb-count" class="value">5</span>
             </div>
-            <div class="min-stat stat-divider" style="color: #f1c40f;">
-                W$<span id="score">0</span>
-            </div>
-            <div class="min-stat stat-divider" style="color: #f39c12;">
-                BEST: W$<span id="high-score">0</span>
+            <div class="min-stat stat-divider" id="status-effect" style="display: none">DEFLECTOR: 60S</div>
+            <div class="min-stat stat-divider">
+                <span class="label">W$</span> <span id="score" class="value bounty">0</span> <span class="label">BEST</span> <span id="high-score" class="value">0</span>
             </div>
         </div>
 
@@ -43,6 +42,18 @@
             <canvas id="minimapCanvas" width="160" height="120"></canvas>
         </div>
     </header>
+
+    <aside id="nav-panel" class="panel">
+        <div class="nav-title">NAV</div>
+        <div id="nav-location" class="nav-location">SOL PRIME</div>
+        <div id="nav-kind" class="nav-kind">G2V MAIN-SEQUENCE STAR</div>
+        <div class="nav-row"><span id="nav-sector">SECTOR 0 : 0</span><span id="nav-range">RANGE 0.00 AU</span></div>
+        <div class="nav-row"><span id="nav-twr">TWR 0.00</span><span id="nav-hull">HULL 0 K</span></div>
+        <div class="nav-row" id="nav-orbit">ORBIT NONE</div>
+        <div class="nav-row clocks"><span id="nav-ship-clock">SHIP 00:00.0</span><span id="nav-universe-clock">UNIV 00:00.0</span><span id="nav-clock-rate">RATE x1.000</span></div>
+    </aside>
+
+    <div id="warnings"></div>
 
     <!-- Movement Joystick (Left) -->
     <div id="touch-joystick" class="touch-stick" style="display: none;">

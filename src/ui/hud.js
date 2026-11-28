@@ -1,9 +1,9 @@
-// Writing the HUD bar and showing or hiding the overlays.
+// Writing the HUD bar, gauges, nav panel and warnings, and showing or hiding the overlays.
 
 /** @typedef {import('../types.js').HudView} HudView */
 
 /** HUD element ids and the HudView field each one shows. */
-/** @type {[string, Exclude<keyof HudView, 'status'>][]} */
+/** @type {[string, Exclude<keyof HudView, 'status' | 'warnings' | 'healthFraction' | 'fuelFraction'>][]} */
 const FIELDS = [
     ['health-val', 'health'],
     ['fuel-val', 'fuel'],
@@ -12,7 +12,18 @@ const FIELDS = [
     ['bomb-count', 'bombs'],
     ['score', 'score'],
     ['high-score', 'highScore'],
+    ['nav-location', 'location'],
+    ['nav-kind', 'kind'],
+    ['nav-sector', 'sector'],
+    ['nav-range', 'range'],
+    ['nav-twr', 'twr'],
+    ['nav-hull', 'hull'],
+    ['nav-orbit', 'orbit'],
+    ['nav-ship-clock', 'shipClock'],
+    ['nav-universe-clock', 'universeClock'],
+    ['nav-clock-rate', 'clockRate'],
 ];
+const LOW_GAUGE = 0.3;
 
 /**
  * @param {Document} doc
@@ -22,6 +33,9 @@ export function renderHud(doc, view) {
     for (const [id, field] of FIELDS) {
         setText(doc, id, view[field]);
     }
+    setGauge(doc, 'health-bar', view.healthFraction);
+    setGauge(doc, 'fuel-bar', view.fuelFraction);
+    renderWarnings(doc, view.warnings);
     const status = element(doc, 'status-effect');
     status.style.display = view.status === null ? 'none' : 'block';
     if (view.status !== null) {
@@ -77,4 +91,39 @@ function element(doc, id) {
         throw new Error(`missing element "#${id}"`);
     }
     return el;
+}
+
+/**
+ * @param {Document} doc
+ * @param {string} id
+ * @param {number} fraction
+ */
+function setGauge(doc, id, fraction) {
+    const el = element(doc, id);
+    const width = `${(fraction * 100).toFixed(1)}%`;
+    if (el.style.width !== width) {
+        el.style.width = width;
+    }
+    el.classList.toggle('low', fraction < LOW_GAUGE);
+}
+
+/**
+ * @param {Document} doc
+ * @param {string[]} warnings
+ */
+function renderWarnings(doc, warnings) {
+    const box = element(doc, 'warnings');
+    const text = warnings.join('\n');
+    if (box.dataset.text === text) {
+        return;
+    }
+    box.dataset.text = text;
+    box.replaceChildren(
+        ...warnings.map((warning) => {
+            const line = doc.createElement('div');
+            line.className = 'warning';
+            line.textContent = warning;
+            return line;
+        }),
+    );
 }

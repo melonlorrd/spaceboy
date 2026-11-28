@@ -20,6 +20,8 @@ export const TIDAL_DAMAGE = 1;
 /** Hull points lost per frame at the point where absorbed starlight is twice what the hull can shed. */
 export const HEAT_DAMAGE = 0.13;
 
+/** The cosmic microwave background. */
+const SPACE_KELVIN = 2.725;
 const MAX_STRETCH = 3.8;
 const STRESS_PER_STRETCH = 0.5;
 const SHIELD_FACTOR = 0.4;
@@ -74,6 +76,24 @@ export function heatDamage(heatRadius, dist) {
 }
 
 /**
+ * The temperature a fast-spinning hull settles at, where it radiates as much as it absorbs from every glowing star
+ * and the 2.7 K cosmic background: T^4 = T_cmb^4 + sum(T_star^4 R^2 / 4 d^2). Heat damage starts at the hull's melting point.
+ * @param {Game} game
+ * @param {number} x
+ * @param {number} y
+ */
+export function hullTemperature(game, x, y) {
+    let absorbed = SPACE_KELVIN ** 4;
+    for (const body of game.bodies) {
+        if (body.type === 'star' && body.heatRadius > 0) {
+            const dist = Math.max(Math.hypot(body.x - x, body.y - y), body.radius);
+            absorbed += (body.temperature ** 4 * body.radius ** 2) / (4 * dist * dist);
+        }
+    }
+    return absorbed ** 0.25;
+}
+
+/**
  * Whether a ship at shipAngle around a pulsar sits inside either of its two opposite beams.
  * @param {number} shipAngle
  * @param {number} beamAngle
@@ -119,9 +139,8 @@ function applyTides(game, ship, dt) {
     if (game.rng() < 0.45) {
         burst(game, c.x, c.y, '#38bdf8', 2, 4);
     }
-    if (ship.isPlayer && game.rng() < 0.05) {
-        floatText(game, c.x, ship.y - 25, ship.throat ? 'THROAT TIDAL STRESS!' : 'GRAVITATIONAL TIDAL SHEAR!', '#e74c3c', 16);
-        game.shake = Math.max(game.shake, 8);
+    if (ship.isPlayer) {
+        game.shake = Math.max(game.shake, Math.min(8, damage * 20));
     }
 }
 
@@ -223,9 +242,8 @@ function applyHeat(game, ship, star, dist, dt) {
     if (game.rng() < 0.45) {
         burst(game, c.x, c.y, star.color, 2, 4);
     }
-    if (ship.isPlayer && game.rng() < 0.04) {
-        floatText(game, c.x, ship.y - 25, 'SOLAR THERMAL WARNING!', '#f39c12', 15);
-        game.shake = Math.max(game.shake, 5);
+    if (ship.isPlayer) {
+        game.shake = Math.max(game.shake, Math.min(5, burn * 10));
     }
 }
 

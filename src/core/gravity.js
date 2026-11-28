@@ -16,6 +16,7 @@ const ETA = 0.05;
 const MAX_SUBSTEPS = 64;
 const CLEARANCE_FRACTION = 0.2;
 const MIN_GAP = 0.05;
+const MIN_CLOCK_RATE = 0.01;
 
 /** @param {number} mass in solar masses */
 export function muOf(mass) {
@@ -202,6 +203,31 @@ export function tidalGradient(game, x, y) {
         consider(dx, dy, (2 * bh.mu) / gap ** 3);
     }
     return {gradient, angle};
+}
+
+/**
+ * How fast a clock at (x, y) moving at (vx, vy) ticks against a clock far away, sqrt(1 - sum(rs / r) - v^2 / c^2)
+ * (weak-field superposition, exact for a single static mass), and the blueshift 1 / sqrt(1 - sum(rs / r)) of light
+ * arriving from far away as seen by an observer holding still there.
+ * @param {Game} game
+ * @param {number} x
+ * @param {number} y
+ * @param {number} vx
+ * @param {number} vy
+ */
+export function clocks(game, x, y, vx, vy) {
+    let potential = 0;
+    for (const body of game.bodies) {
+        potential += (2 * body.mu) / (C * C * Math.max(Math.hypot(body.x - x, body.y - y), body.radius));
+    }
+    for (const bh of game.blackHoles) {
+        potential += bh.rs / Math.max(Math.hypot(bh.x - x, bh.y - y), bh.rs);
+    }
+    const still = Math.max(MIN_CLOCK_RATE ** 2, 1 - potential);
+    return {
+        rate: Math.sqrt(Math.max(MIN_CLOCK_RATE ** 2, still - (vx * vx + vy * vy) / (C * C))),
+        blueshift: 1 / Math.sqrt(still),
+    };
 }
 
 /**

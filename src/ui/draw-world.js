@@ -2,12 +2,14 @@
 
 import {lensesOf, lensImages} from '../core/lensing.js';
 import {drawBlackHole, drawBody, drawWormhole} from './draw-bodies.js';
+import {drawLabels, drawNavigation, drawOrbits, drawSensations} from './draw-nav.js';
 import {drawAsteroid, drawCrate, drawParticle, drawProjectile, drawText} from './draw-objects.js';
 import {drawShip} from './draw-ship.js';
 
 /**
  * @typedef {import('../types.js').Game} Game
  * @typedef {import('../types.js').Speck} Speck
+ * @typedef {import('../types.js').Nav} Nav
  */
 
 const TAU = Math.PI * 2;
@@ -25,12 +27,18 @@ const DEFAULT_LIGHT = (-3 * Math.PI) / 4;
 /**
  * @param {CanvasRenderingContext2D} ctx
  * @param {Game} game
+ * @param {Nav} nav
  * @param {number} timeMs
+ * @param {CanvasImageSource | null} sky the distant sky painted for this screen size, or null for plain black
  */
-export function drawWorld(ctx, game, timeMs) {
+export function drawWorld(ctx, game, nav, timeMs, sky) {
     const {width, height, scale} = game.view;
-    ctx.fillStyle = SPACE_COLOR;
-    ctx.fillRect(0, 0, width, height);
+    if (sky) {
+        ctx.drawImage(sky, 0, 0, width, height);
+    } else {
+        ctx.fillStyle = SPACE_COLOR;
+        ctx.fillRect(0, 0, width, height);
+    }
 
     const lenses = lensesOf(game);
     ctx.save();
@@ -50,6 +58,7 @@ export function drawWorld(ctx, game, timeMs) {
             drawLensedStar(ctx, lenses, star);
         }
     }
+    drawOrbits(ctx, game);
     const suns = game.bodies.filter((b) => b.type === 'star');
     for (const body of game.bodies) {
         if (inView(view, body.x, body.y, Math.max(body.radius * 3.8, body.heatRadius))) {
@@ -67,6 +76,9 @@ export function drawWorld(ctx, game, timeMs) {
             drawBlackHole(ctx, bh);
         }
     }
+    const player = game.ships[0];
+    const center = {x: player.x + player.w / 2, y: player.y + player.h / 2};
+    drawLabels(ctx, game, center);
     for (const ast of game.asteroids) {
         if (!ast.dead && inView(view, ast.x, ast.y, ast.radius)) {
             drawAsteroid(ctx, ast, lightFrom(suns, ast.x, ast.y));
@@ -89,8 +101,10 @@ export function drawWorld(ctx, game, timeMs) {
     for (const particle of game.particles) {
         drawParticle(ctx, particle);
     }
+    if (player.hp > 0) {
+        drawNavigation(ctx, nav, center);
+    }
 
-    const player = game.ships[0];
     for (const ship of game.ships) {
         if (ship.isPlayer || Math.hypot(ship.x - player.x, ship.y - player.y) < ENEMY_DRAW_RANGE) {
             drawShip(ctx, ship, timeMs);
@@ -103,6 +117,12 @@ export function drawWorld(ctx, game, timeMs) {
         drawVignette(ctx, game);
     }
     ctx.restore();
+
+    if (player.hp > 0) {
+        const hole = nav.blackHole;
+        const dist = hole ? Math.hypot(hole.x - center.x, hole.y - center.y) : 0;
+        drawSensations(ctx, nav, game.view, hole && dist > 0 ? {x: (hole.x - center.x) / dist, y: (hole.y - center.y) / dist} : null);
+    }
 }
 
 /**

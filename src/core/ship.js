@@ -15,7 +15,8 @@ const SHIP_SIZE = 38;
 
 const CRUISE_SPEED = 6.8;
 const BOOST_SPEED = 10.9;
-const MAX_ACCEL = 0.6;
+/** The engines' push in px per frame^2 without the afterburner. */
+export const MAX_ACCEL = 0.6;
 const BOOST_ACCEL = 1;
 const RESPONSE_FRAMES = 6;
 const VISIBLE_THRUST = 0.03;

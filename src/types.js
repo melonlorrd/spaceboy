@@ -120,9 +120,10 @@
  * A sound the game wants played; variant picks a weapon sound or a large explosion.
  * @typedef {{name: SoundName, variant: string}} SoundCue
  *
- * The whole game. Core functions update it in place; ui reads it. time counts 60 Hz frames since the start.
+ * The whole game. Core functions update it in place; ui reads it. time counts 60 Hz frames since the start far from any
+ * mass; shipTime counts the frames the player's own clock has ticked, slowed by gravity and speed.
  * @typedef {{
- *   rng: Rng, difficulty: Difficulty, view: View, camera: Vec, time: number,
+ *   rng: Rng, difficulty: Difficulty, view: View, camera: Vec, time: number, shipTime: number,
  *   shake: number, shakeOffset: Vec, radarSweep: number,
  *   score: number, highScore: number, kills: number, spawnTimerMs: number, crateTimerMs: number,
  *   ships: Ship[], projectiles: Projectile[], particles: Particle[], crates: Crate[], texts: FloatingText[],
@@ -150,8 +151,38 @@
  *   fire: boolean, boost: boolean, swap: boolean, weapon1: boolean, weapon2: boolean, bomb: boolean,
  * }} Controls
  *
- * The HUD text core hands to ui; status is null when no effect is active.
- * @typedef {{health: string, fuel: string, speed: string, weapons: string, bombs: string, status: string | null, score: string, highScore: string}} HudView
+ * A Kepler orbit worked out from position and velocity: distances in px, period in frames, and for an escape the speed
+ * left over far away. apoapsisPoint is null for an escape.
+ * @typedef {{
+ *   bound: boolean, eccentricity: number, periapsis: number, apoapsis: number, period: number, excessSpeed: number,
+ *   periapsisPoint: Vec, apoapsisPoint: Vec | null,
+ * }} Conic
+ *
+ * The player's situation. distance is to the named place in px; unitSize is px per unit (an AU, or rs near a black hole).
+ * twr is engine thrust over local gravity; the trajectory is the free fall with engines off, how it ends and after how many frames.
+ * @typedef {{
+ *   location: string, kind: string, sector: Vec, distance: number, unit: 'AU' | 'rs', unitSize: number,
+ *   pull: number, twr: number, orbit: Conic | null, hullKelvin: number, tidalStress: number,
+ *   clockRate: number, blueshift: number, shipTime: number, universeTime: number, blackHole: BlackHole | null,
+ *   trajectory: Vec[], trajectoryEnd: 'coast' | 'horizon' | 'impact' | 'wormhole', trajectoryFrames: number,
+ * }} Nav
+ *
+ * A soft patch of the distant sky, placed by fractions of the screen along and across the galactic band.
+ * @typedef {{along: number, across: number, size: number, color: string}} SkyCloud
+ *
+ * The distant sky: the galactic band at angle, its glow, dust, nebulae and stars, and far galaxies placed by screen fraction.
+ * @typedef {{
+ *   angle: number, clouds: SkyCloud[], lanes: SkyCloud[], nebulae: SkyCloud[], stars: SkyCloud[],
+ *   galaxies: {x: number, y: number, size: number, tilt: number, flatten: number, color: string}[],
+ * }} Sky
+ *
+ * The HUD text core hands to ui; status is null when no effect is active. Fractions drive the gauges.
+ * @typedef {{
+ *   health: string, fuel: string, healthFraction: number, fuelFraction: number, speed: string, weapons: string,
+ *   bombs: string, status: string | null, score: string, highScore: string,
+ *   location: string, kind: string, sector: string, range: string, twr: string, orbit: string, hull: string,
+ *   shipClock: string, universeClock: string, clockRate: string, warnings: string[],
+ * }} HudView
  *
  * A dot on the radar, as an offset from the player in world units.
  * @typedef {{kind: 'blackHole' | 'star' | 'planet' | 'wormhole' | 'asteroid' | 'crate' | 'enemy', dx: number, dy: number, color: string}} Blip

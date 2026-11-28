@@ -4,13 +4,16 @@ import {viewScale} from './core/camera.js';
 import {createInputState, readControls} from './core/controls.js';
 import {createGame, frameStep, isOver, stepGame} from './core/game.js';
 import {formatHighScore, hudView, parseHighScore} from './core/hud.js';
+import {navigation} from './core/navigation.js';
 import {radarBlips} from './core/radar.js';
+import {createSky} from './core/sky.js';
 import {touchLayout} from './core/touch.js';
 import {bindInput} from './input.js';
 import {createAudio} from './platform/audio.js';
 import {hasTouchScreen, isWideScreen} from './platform/device.js';
 import {requestFrame} from './platform/frames.js';
 import {browserStorage, createStorage} from './platform/storage.js';
+import {drawSky} from './ui/draw-nav.js';
 import {drawRadar} from './ui/draw-radar.js';
 import {drawDeathScreen, drawWorld} from './ui/draw-world.js';
 import {renderHud, renderSoundButton, setOverlay} from './ui/hud.js';
@@ -32,6 +35,9 @@ const storage = createStorage(browserStorage());
 const audio = createAudio();
 const input = createInputState();
 const view = {width: 0, height: 0, scale: 1};
+const sky = createSky();
+const skyCanvas = document.createElement('canvas');
+const skyCtx = context(skyCanvas);
 
 /** @type {{game: Game | null, paused: boolean, lastFrame: number, floating: boolean, soundOn: boolean}} */
 const session = {game: null, paused: false, lastFrame: 0, floating: false, soundOn: true};
@@ -99,6 +105,9 @@ function resize() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
     Object.assign(view, {width: canvas.width, height: canvas.height, scale: viewScale(window.innerWidth)});
+    skyCanvas.width = canvas.width;
+    skyCanvas.height = canvas.height;
+    drawSky(skyCtx, sky, canvas.width, canvas.height);
 }
 
 /** @param {number} timestamp */
@@ -126,8 +135,9 @@ function frame(timestamp) {
         storage.set(HIGH_SCORE_KEY, formatHighScore(game.highScore));
     }
 
-    renderHud(document, hudView(game));
-    drawWorld(ctx, game, now);
+    const nav = navigation(game);
+    renderHud(document, hudView(game, nav));
+    drawWorld(ctx, game, nav, now, skyCanvas);
     const player = game.ships[0];
     drawRadar(radarCtx, radarCanvas, radarBlips(game), {
         alive: player.hp > 0,
