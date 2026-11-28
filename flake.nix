@@ -14,7 +14,7 @@
             '';
         in {
             default = pkgs.mkShell {
-                packages = [pkgs.nodejs_22 pkgs.python3] ++ map helper ["dev" "check" "fmt" "build"];
+                packages = [pkgs.nodejs_22 pkgs.python3 pkgs.git] ++ map helper ["dev" "check" "fmt" "build"];
             };
         });
     };

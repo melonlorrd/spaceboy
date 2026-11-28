@@ -21,7 +21,7 @@ On the start screen any key starts the game: 0 is explore, 1 easy, 3 hard, anyth
 
 ## Development
 
-Tools are pinned in a Nix flake. Inside `nix develop`:
+Tools are pinned in a Nix flake: Node 22, Python and git. With direnv, `direnv allow` once and the shell loads whenever you enter the folder (`.envrc` is `use flake`); without it, run `nix develop`. Inside the shell:
 
 | Helper  | What it does                                                            |
 | ------- | ----------------------------------------------------------------------- |
