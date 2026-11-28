@@ -1,9 +1,10 @@
-// What space does to a ship: tides, event horizons, stellar heat, pulsar beams, lava worlds and wormhole transits.
+// What space does to a ship: tides, event horizons, stars, pulsar beams, lava worlds and wormhole transits. Stellar heat
+// works through the hull temperature, in thermal.js.
 
-import {burst, floatText, playSound, tidalDisruption} from './effects.js';
+import {burst, explode, floatText, playSound, TEXT_ALERT, TEXT_GAIN, TEXT_INFO, tidalDisruption} from './effects.js';
 import {tidalGradient} from './gravity.js';
 import {updateSectors} from './sectors.js';
-import {centerOf, damageShip, isShielded} from './ship.js';
+import {centerOf, damageShip, isGhost, isShielded} from './ship.js';
 import {throatTide} from './wormholes.js';
 
 /**
@@ -17,17 +18,12 @@ import {throatTide} from './wormholes.js';
 export const TIDAL_TOLERANCE = 0.15;
 /** Hull points lost per frame for each px per frame^2 of tidal stress beyond the tolerance. */
 export const TIDAL_DAMAGE = 1;
-/** Hull points lost per frame at the point where absorbed starlight is twice what the hull can shed. */
-export const HEAT_DAMAGE = 0.13;
-
-/** The cosmic microwave background. */
-const SPACE_KELVIN = 2.725;
 const MAX_STRETCH = 3.8;
 const STRESS_PER_STRETCH = 0.5;
 const SHIELD_FACTOR = 0.4;
 const PULSAR_BEAM_HALF_WIDTH = 0.12;
 const PULSAR_BEAM_DAMAGE = 1.6;
-const PULSAR_BEAM_FULL_STRENGTH = 400;
+export const PULSAR_BEAM_FULL_STRENGTH = 400;
 const SINGULARITY_BOUNTY = 3000;
 const INCINERATION_BOUNTY = 1500;
 
@@ -42,7 +38,16 @@ export function applyHazards(game, ship, motion, dt) {
     if (motion.transited) {
         announceTransit(game, ship);
     }
+    if (isGhost(game, ship)) {
+        ship.stretch = null;
+        return;
+    }
     if (motion.captured) {
+        if (tidalDamage(passingTide(motion.captured) * ship.w) >= ship.hp) {
+            damageShip(game, ship, ship.hp, 0, 0);
+            tidalDisruption(game, ship.x + ship.w / 2, ship.y + ship.h / 2);
+            return;
+        }
         crossHorizon(game, ship, motion.captured);
         return;
     }
@@ -63,34 +68,12 @@ export function tidalDamage(stress) {
 }
 
 /**
- * Hull damage per frame from a star's light at distance dist. Absorbed flux falls as 1 / dist^2 and matches what
- * the hull can radiate away at heatRadius, so the damage grows with the excess (heatRadius / dist)^2 - 1.
- * @param {number} heatRadius
- * @param {number} dist
+ * The tidal gradient a ship that fell through a black hole's horizon must have crossed on the way, at the photon
+ * sphere: however coarse the step, nothing reaches the horizon of a stellar black hole without passing through it.
+ * @param {BlackHole} bh
  */
-export function heatDamage(heatRadius, dist) {
-    if (dist >= heatRadius || dist <= 0) {
-        return 0;
-    }
-    return ((heatRadius / dist) ** 2 - 1) * HEAT_DAMAGE;
-}
-
-/**
- * The temperature a fast-spinning hull settles at, where it radiates as much as it absorbs from every glowing star
- * and the 2.7 K cosmic background: T^4 = T_cmb^4 + sum(T_star^4 R^2 / 4 d^2). Heat damage starts at the hull's melting point.
- * @param {Game} game
- * @param {number} x
- * @param {number} y
- */
-export function hullTemperature(game, x, y) {
-    let absorbed = SPACE_KELVIN ** 4;
-    for (const body of game.bodies) {
-        if (body.type === 'star' && body.heatRadius > 0) {
-            const dist = Math.max(Math.hypot(body.x - x, body.y - y), body.radius);
-            absorbed += (body.temperature ** 4 * body.radius ** 2) / (4 * dist * dist);
-        }
-    }
-    return absorbed ** 0.25;
+export function passingTide(bh) {
+    return (2 * bh.mu) / (bh.photonSphere - bh.rs) ** 3;
 }
 
 /**
@@ -137,7 +120,7 @@ function applyTides(game, ship, dt) {
     }
     damageShip(game, ship, damage, 0, 0);
     if (game.rng() < 0.45) {
-        burst(game, c.x, c.y, '#38bdf8', 2, 4);
+        burst(game, c.x, c.y, '#ffd8a8', 2, 4, true);
     }
     if (ship.isPlayer) {
         game.shake = Math.max(game.shake, Math.min(8, damage * 20));
@@ -154,9 +137,10 @@ function announceTransit(game, ship) {
     burst(game, c.x, c.y, '#cfe8ff', 25, 6, true);
     playSound(game, 'wormholeExit');
     if (ship.isPlayer) {
+        game.transits++;
         updateSectors(game, c.x, c.y);
         game.shake = Math.max(game.shake, 8);
-        floatText(game, c.x, c.y - 35, 'WORMHOLE TRANSIT', '#e6f3ff', 16);
+        floatText(game, c.x, c.y - 35, 'WORMHOLE TRANSIT', TEXT_INFO);
     }
 }
 
@@ -173,12 +157,12 @@ function crossHorizon(game, ship, bh) {
     burst(game, bh.x, bh.y, '#ffffff', 35, 7, true);
     tidalDisruption(game, c.x, c.y);
     if (ship.isPlayer) {
-        floatText(game, bh.x, bh.y, 'CRUSHED BY SINGULARITY', '#ff0055', 22);
+        floatText(game, bh.x, bh.y, 'CRUSHED BY SINGULARITY', TEXT_ALERT, 16);
         game.shake = 25;
     } else {
         game.score += SINGULARITY_BOUNTY;
         game.kills++;
-        floatText(game, bh.x, bh.y, `+${SINGULARITY_BOUNTY} W$ (SINGULARITY)`, '#f1c40f', 16);
+        floatText(game, bh.x, bh.y, `+${SINGULARITY_BOUNTY} W$ (SINGULARITY)`, TEXT_GAIN);
     }
     ship.hp = 0;
 }
@@ -197,8 +181,7 @@ function applyBody(game, ship, body, dt) {
             vaporize(game, ship, body);
             return;
         }
-        applyHeat(game, ship, body, dist, dt);
-        if (body.subtype === 'pulsar' && ship.hp > 0) {
+        if (body.subtype === 'pulsar') {
             applyPulsarBeam(game, ship, body, dist, dt);
         }
     } else if (body.subtype === 'lava') {
@@ -212,39 +195,17 @@ function applyBody(game, ship, body, dt) {
  * @param {Body} star
  */
 function vaporize(game, ship, star) {
-    burst(game, star.x, star.y, '#ffffff', 40, 8, true);
+    explode(game, star.x, star.y, 0, 0, 0.8);
     if (ship.isPlayer) {
-        floatText(game, star.x, star.y, 'VAPORIZED IN SOLAR CORE', '#ff4444', 22);
+        floatText(game, star.x, star.y, 'VAPORIZED IN SOLAR CORE', TEXT_ALERT, 16);
         game.shake = 25;
         playSound(game, 'explosion', 'large');
     } else {
-        floatText(game, star.x, star.y, `+${INCINERATION_BOUNTY} W$ (SOLAR INCINERATION)`, '#f1c40f', 16);
+        floatText(game, star.x, star.y, `+${INCINERATION_BOUNTY} W$ (SOLAR INCINERATION)`, TEXT_GAIN);
         game.score += INCINERATION_BOUNTY;
         game.kills++;
     }
     ship.hp = 0;
-}
-
-/**
- * @param {Game} game
- * @param {Ship} ship
- * @param {Body} star
- * @param {number} dist
- * @param {number} dt
- */
-function applyHeat(game, ship, star, dist, dt) {
-    const burn = heatDamage(star.heatRadius, dist) * dt * (isShielded(ship) ? SHIELD_FACTOR : 1);
-    if (burn <= 0) {
-        return;
-    }
-    damageShip(game, ship, burn, 0, 0);
-    const c = centerOf(ship);
-    if (game.rng() < 0.45) {
-        burst(game, c.x, c.y, star.color, 2, 4);
-    }
-    if (ship.isPlayer) {
-        game.shake = Math.max(game.shake, Math.min(5, burn * 10));
-    }
 }
 
 /**
@@ -262,10 +223,9 @@ function applyPulsarBeam(game, ship, pulsar, dist, dt) {
     }
     const strength = Math.min(1, (PULSAR_BEAM_FULL_STRENGTH / dist) ** 2);
     damageShip(game, ship, PULSAR_BEAM_DAMAGE * strength * dt * (isShielded(ship) ? 0.5 : 1), 0, 0);
-    burst(game, c.x, c.y, '#00f0ff', 3, 5, true);
-    if (ship.isPlayer && game.rng() < 0.1) {
-        floatText(game, c.x, ship.y - 30, 'PULSAR RADIATION JET!', '#00f0ff', 16);
-        game.shake = Math.max(game.shake, 8);
+    burst(game, c.x, c.y, '#d6f6ff', 2, 5, true);
+    if (ship.isPlayer) {
+        game.shake = Math.max(game.shake, 4);
     }
 }
 
@@ -284,6 +244,6 @@ function applyLava(game, ship, planet, dist, dt) {
     damageShip(game, ship, (0.15 + ratio * 0.8) * dt * (isShielded(ship) ? 0.5 : 1), 0, 0);
     if (game.rng() < 0.3) {
         const c = centerOf(ship);
-        burst(game, c.x, c.y, '#ea580c', 1, 3);
+        burst(game, c.x, c.y, '#ffb26b', 1, 3, true);
     }
 }

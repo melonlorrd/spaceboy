@@ -1,10 +1,12 @@
-// Weapons: firing each gun, the bent laser beam, weapon swapping and bombs.
+// Weapons: firing each gun, the bent laser beam, weapon swapping and bombs. Every shot warms the hull.
 
 import {hitsObstacle} from './collision.js';
 import {burst, playSound} from './effects.js';
 import {bendLight, insideHorizon} from './gravity.js';
 import {spawnBullet} from './projectiles.js';
-import {centerOf, damageShip} from './ship.js';
+import {HULL_MELTING_K} from './sectors.js';
+import {centerOf, damageShip, hitDamage} from './ship.js';
+import {LASER_HEAT_LIMIT, LASER_HEAT_RESET} from './thermal.js';
 import {enterThroat, mouthAt, partnerOf, stepThroat} from './wormholes.js';
 
 /**
@@ -21,24 +23,34 @@ const BOMB_DAMAGE = 150;
 const LASER_RANGE = 1200;
 const LASER_STEP_LENGTH = 8;
 const LASER_MAX_STEPS = 2000;
-const LASER_DAMAGE = 999;
-const LASER_TRAIL_FRAMES = 15;
+/** Hull points per frame a beam burns into a target within its focal range; beyond it the spot spreads by diffraction. */
+export const LASER_DPS = 2.4;
+export const LASER_FOCUS = 350;
+/** Kelvin per frame of waste heat while the beam is on. */
+export const LASER_HEAT = 10;
+/** Each frame's beam is drawn for this long, so exactly one shows at 60 Hz. */
+const LASER_FRAME = 1.5;
+const LASER_SOUND_EVERY = 20;
 
-/** Bullet guns: muzzle speed, damage, frames between shots, recoil and random spread. */
-const GUNS = {
-    pistol: {speed: 18, damage: 15, cooldown: 15, recoil: 2.2, spread: 0},
-    smg: {speed: 20, damage: 10, cooldown: 5, recoil: 1.2, spread: 0.2},
-    torpedo: {speed: 6, damage: 50, cooldown: 50, recoil: 4.8, spread: 0},
+/** Bullet guns: muzzle speed, damage, frames between shots, recoil, random spread and waste heat in kelvin. */
+export const GUNS = {
+    pistol: {speed: 18, damage: 15, cooldown: 15, recoil: 2.2, spread: 0, heat: 12},
+    smg: {speed: 20, damage: 10, cooldown: 5, recoil: 1.2, spread: 0.2, heat: 5},
+    torpedo: {speed: 6, damage: 50, cooldown: 50, recoil: 4.8, spread: 0, heat: 20},
 };
 
 /**
- * Applies the player's fire, swap, weapon select and bomb controls.
+ * Applies the player's fire, swap, weapon select and bomb controls. The laser burns for as long as fire is held.
  * @param {Game} game
  * @param {Ship} ship
  * @param {Controls} controls
+ * @param {number} dt
  */
-export function useWeapons(game, ship, controls) {
-    if ((controls.fire || controls.aimStick) && ship.fireCooldown <= 0) {
+export function useWeapons(game, ship, controls, dt) {
+    const firing = controls.fire || controls.aimStick !== null;
+    if (firing && ship.weapons[ship.weaponIndex] === 'laser') {
+        fireBeam(game, ship, dt);
+    } else if (firing && ship.fireCooldown <= 0) {
         shoot(game, ship);
     }
     if (controls.swap && ship.swapCooldown <= 0) {
@@ -66,36 +78,101 @@ export function cycleWeapon(ship) {
 }
 
 /**
- * Fires the current weapon along aimAngle and pushes the ship back.
+ * Fires the current weapon along aimAngle, pushes the ship back and warms the hull. A damaged weapons system fires
+ * slower and less accurately. The laser fires one frame of its beam.
  * @param {Game} game
  * @param {Ship} ship
  */
 export function shoot(game, ship) {
     const weapon = ship.weapons[ship.weaponIndex];
-    const c = centerOf(ship);
-    const muzzle = {x: c.x + Math.cos(ship.aimAngle) * MUZZLE_DIST, y: c.y + Math.sin(ship.aimAngle) * MUZZLE_DIST};
-    playSound(game, 'shoot', weapon ?? '');
-
     if (weapon === 'laser') {
-        // An uncharged player laser still makes its sound but does not fire.
-        if (ship.isPlayer && ship.fuel < ship.maxFuel) {
-            return;
-        }
-        fireLaser(game, ship, muzzle);
-    } else if (weapon) {
-        const gun = GUNS[weapon];
-        const angle = ship.aimAngle + (gun.spread ? (game.rng() - 0.5) * gun.spread : 0);
-        spawnBullet(game, muzzle.x, muzzle.y, angle, ship, gun.speed, gun.damage, weapon === 'torpedo' ? 'torpedo' : 'normal');
-        ship.fireCooldown = gun.cooldown;
-        recoil(ship, gun.recoil);
-        if (weapon === 'torpedo') {
-            ship.weapons[ship.weaponIndex] = 'pistol';
-            if (ship.isPlayer) {
-                game.shake = 3;
-            }
+        fireBeam(game, ship, 1);
+        return;
+    }
+    if (!weapon) {
+        return;
+    }
+    const muzzle = muzzleOf(ship);
+    playSound(game, 'shoot', weapon);
+    const gun = GUNS[weapon];
+    const worn = 1 - ship.systems.weapons;
+    const spread = gun.spread + worn * 0.15;
+    const angle = ship.aimAngle + (spread ? (game.rng() - 0.5) * spread : 0);
+    spawnBullet(game, muzzle.x, muzzle.y, angle, ship, gun.speed, gun.damage, weapon === 'torpedo' ? 'torpedo' : 'normal');
+    ship.fireCooldown = gun.cooldown * (1 + 1.5 * worn);
+    ship.temp += gun.heat;
+    recoil(ship, gun.recoil);
+    if (weapon === 'torpedo') {
+        ship.weapons[ship.weaponIndex] = 'pistol';
+        if (ship.isPlayer) {
+            game.shake = 3;
         }
     }
-    burst(game, muzzle.x, muzzle.y, '#f1c40f', 4, 5, true);
+    burst(game, muzzle.x, muzzle.y, '#fff2cc', 3, 4, true);
+}
+
+/**
+ * Burns the laser for dt frames: every ship on the bent beam loses hull, less the further away it is, since the spot
+ * spreads by diffraction beyond the focal range. Once the hull nears melting it shuts off until the hull has cooled
+ * well back. Light carries almost no momentum, so there is no recoil.
+ * @param {Game} game
+ * @param {Ship} ship
+ * @param {number} dt
+ */
+export function fireBeam(game, ship, dt) {
+    if (ship.temp >= HULL_MELTING_K * LASER_HEAT_LIMIT) {
+        ship.laserLocked = true;
+    } else if (ship.temp <= HULL_MELTING_K * LASER_HEAT_RESET) {
+        ship.laserLocked = false;
+    }
+    if (ship.laserLocked) {
+        return;
+    }
+    if (ship.fireCooldown <= 0) {
+        playSound(game, 'shoot', 'laser');
+        ship.fireCooldown = LASER_SOUND_EVERY;
+    }
+    ship.beam = true;
+    ship.temp += LASER_HEAT * dt;
+    const muzzle = muzzleOf(ship);
+    /** @type {Set<Ship>} */
+    const hit = new Set();
+    /** @type {Vec[]} */
+    const hits = [];
+    let travelled = 0;
+    let last = muzzle;
+    const paths = traceLaser(
+        game,
+        muzzle,
+        ship.aimAngle,
+        (point) => {
+            travelled += Math.hypot(point.x - last.x, point.y - last.y);
+            last = point;
+            for (const target of game.ships) {
+                if (target !== ship && target.hp > 0 && !hit.has(target) && inside(point, target)) {
+                    hit.add(target);
+                    hits.push(point);
+                    const damage = beamDamage(travelled) * dt * (0.4 + 0.6 * ship.systems.weapons);
+                    damageShip(game, target, hitDamage(game, ship, target, damage), 0, 0, ship.aimAngle + Math.PI);
+                }
+            }
+        },
+        (point) => hits.push(point),
+    );
+    for (const point of hits) {
+        if (game.rng() < 0.5 * dt) {
+            burst(game, point.x, point.y, '#ffe6c2', 1, 3, true);
+        }
+    }
+    game.projectiles.push({kind: 'laser', paths, hits, own: ship.isPlayer, timer: LASER_FRAME});
+}
+
+/**
+ * Hull points per frame the beam burns at distance dist: full within the focal range, then falling as (focus / dist)^2.
+ * @param {number} dist
+ */
+export function beamDamage(dist) {
+    return LASER_DPS * Math.min(1, (LASER_FOCUS / Math.max(dist, 1)) ** 2);
 }
 
 /**
@@ -105,9 +182,10 @@ export function shoot(game, ship) {
  * @param {Vec} from
  * @param {number} angle
  * @param {(point: Vec, dir: Vec) => void} onStep called at each point the beam reaches
+ * @param {(point: Vec) => void} [onBlocked] called where the beam hits an asteroid, star or planet
  * @returns {Vec[][]}
  */
-export function traceLaser(game, from, angle, onStep) {
+export function traceLaser(game, from, angle, onStep, onBlocked = () => {}) {
     const ray = {
         x: from.x,
         y: from.y,
@@ -151,7 +229,7 @@ export function traceLaser(game, from, angle, onStep) {
             break;
         }
         if (hitsObstacle(game, ray.x, ray.y, 1, 1)) {
-            burst(game, ray.x, ray.y, '#e74c3c', 3, 2, true);
+            onBlocked(point);
             break;
         }
         const speed = Math.hypot(ray.vx, ray.vy) || 1;
@@ -174,28 +252,12 @@ function stepLength(game, at) {
 }
 
 /**
- * @param {Game} game
+ * Where shots leave the ship: ahead of its centre along the aim.
  * @param {Ship} ship
- * @param {Vec} muzzle
  */
-function fireLaser(game, ship, muzzle) {
-    ship.fuel = 0;
-    /** @type {Set<Ship>} */
-    const hit = new Set();
-    const paths = traceLaser(game, muzzle, ship.aimAngle, (point, dir) => {
-        for (const target of game.ships) {
-            if (target !== ship && target.hp > 0 && !hit.has(target) && inside(point, target)) {
-                damageShip(game, target, LASER_DAMAGE, dir.x * 4, dir.y * 4);
-                hit.add(target);
-            }
-        }
-    });
-    game.projectiles.push({kind: 'laser', paths, timer: LASER_TRAIL_FRAMES});
-    ship.fireCooldown = 40;
-    recoil(ship, 3.2);
-    if (ship.isPlayer) {
-        game.shake = 4;
-    }
+export function muzzleOf(ship) {
+    const c = centerOf(ship);
+    return {x: c.x + Math.cos(ship.aimAngle) * MUZZLE_DIST, y: c.y + Math.sin(ship.aimAngle) * MUZZLE_DIST};
 }
 
 /**

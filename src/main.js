@@ -1,12 +1,14 @@
 // Entry point: connects the browser (platform), the game rules (core) and the screen (ui), and runs the frame loop.
 
+import {alarmList, updateAlarms} from './core/alarms.js';
 import {viewScale} from './core/camera.js';
 import {createInputState, readControls} from './core/controls.js';
 import {createGame, frameStep, isOver, stepGame} from './core/game.js';
 import {formatHighScore, hudView, parseHighScore} from './core/hud.js';
 import {navigation} from './core/navigation.js';
-import {radarBlips} from './core/radar.js';
+import {radarBlips, sensorView} from './core/radar.js';
 import {createSky} from './core/sky.js';
+import {targeting} from './core/targeting.js';
 import {touchLayout} from './core/touch.js';
 import {bindInput} from './input.js';
 import {createAudio} from './platform/audio.js';
@@ -15,8 +17,9 @@ import {requestFrame} from './platform/frames.js';
 import {browserStorage, createStorage} from './platform/storage.js';
 import {drawSky} from './ui/draw-nav.js';
 import {drawRadar} from './ui/draw-radar.js';
-import {drawDeathScreen, drawWorld} from './ui/draw-world.js';
+import {BLOOM_DOWNSCALE, drawDeathScreen, drawWorld} from './ui/draw-world.js';
 import {renderHud, renderSoundButton, setOverlay} from './ui/hud.js';
+import {createSprites} from './ui/sprites.js';
 import {renderTouchLayout} from './ui/touch.js';
 
 /**
@@ -38,6 +41,8 @@ const view = {width: 0, height: 0, scale: 1};
 const sky = createSky();
 const skyCanvas = document.createElement('canvas');
 const skyCtx = context(skyCanvas);
+const bloom = makeSurface(1, 1);
+const sprites = createSprites(makeSurface);
 
 /** @type {{game: Game | null, paused: boolean, lastFrame: number, floating: boolean, soundOn: boolean}} */
 const session = {game: null, paused: false, lastFrame: 0, floating: false, soundOn: true};
@@ -108,6 +113,8 @@ function resize() {
     skyCanvas.width = canvas.width;
     skyCanvas.height = canvas.height;
     drawSky(skyCtx, sky, canvas.width, canvas.height);
+    bloom.canvas.width = Math.ceil(canvas.width / BLOOM_DOWNSCALE);
+    bloom.canvas.height = Math.ceil(canvas.height / BLOOM_DOWNSCALE);
 }
 
 /** @param {number} timestamp */
@@ -127,7 +134,12 @@ function frame(timestamp) {
     const controls = readControls(input, now);
     input.pressed.clear();
     const best = game.highScore;
-    stepGame(game, controls, frameStep(deltaMs));
+    const dt = frameStep(deltaMs);
+    stepGame(game, controls, dt);
+    const nav = navigation(game);
+    const aim = targeting(game);
+    const alarms = alarmList(game, nav);
+    updateAlarms(game, alarms, controls.ack, dt);
     for (const cue of game.sounds.splice(0)) {
         audio.play(cue.name, cue.variant);
     }
@@ -135,11 +147,11 @@ function frame(timestamp) {
         storage.set(HIGH_SCORE_KEY, formatHighScore(game.highScore));
     }
 
-    const nav = navigation(game);
-    renderHud(document, hudView(game, nav));
-    drawWorld(ctx, game, nav, now, skyCanvas);
+    const hud = hudView(game, nav, aim, alarms);
+    renderHud(document, hud);
+    drawWorld(ctx, game, nav, aim, hud, now, {sky: skyCanvas, bloom, sprites});
     const player = game.ships[0];
-    drawRadar(radarCtx, radarCanvas, radarBlips(game), {
+    drawRadar(radarCtx, radarCanvas, radarBlips(game), sensorView(game), {
         alive: player.hp > 0,
         aimAngle: player.aimAngle,
         sweep: game.radarSweep,
@@ -152,6 +164,18 @@ function frame(timestamp) {
         return;
     }
     requestFrame(frame);
+}
+
+/**
+ * An offscreen canvas for the renderer's sprites and bloom buffer.
+ * @param {number} width
+ * @param {number} height
+ */
+function makeSurface(width, height) {
+    const target = document.createElement('canvas');
+    target.width = width;
+    target.height = height;
+    return {canvas: target, ctx: context(target)};
 }
 
 /** @param {HTMLCanvasElement} target */

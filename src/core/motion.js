@@ -17,9 +17,10 @@ import {enterThroat, mouthAt, partnerOf, stepThroat} from './wormholes.js';
  * @param {Traveller} t
  * @param {number} dt
  * @param {Vec} [thrust]
+ * @param {boolean} [ghost] a spectator feels no gravity, but still goes through wormholes
  * @returns {{captured: BlackHole | null, transited: boolean}}
  */
-export function moveFreely(game, t, dt, thrust) {
+export function moveFreely(game, t, dt, thrust, ghost = false) {
     if (!t.throat) {
         const wh = mouthAt(game, t.x, t.y);
         if (wh) {
@@ -36,6 +37,13 @@ export function moveFreely(game, t, dt, thrust) {
         }
         return {captured: null, transited};
     }
+    if (ghost) {
+        t.vx += (thrust?.x ?? 0) * dt;
+        t.vy += (thrust?.y ?? 0) * dt;
+        t.x += t.vx * dt;
+        t.y += t.vy * dt;
+        return {captured: null, transited: false};
+    }
     return {captured: advance(game, t, dt, thrust), transited: false};
 }
 
@@ -45,10 +53,11 @@ export function moveFreely(game, t, dt, thrust) {
  * @param {Traveller & {w: number, h: number}} box
  * @param {number} dt
  * @param {Vec} [thrust]
+ * @param {boolean} [ghost]
  */
-export function moveBox(game, box, dt, thrust) {
+export function moveBox(game, box, dt, thrust, ghost = false) {
     const t = {x: box.x + box.w / 2, y: box.y + box.h / 2, vx: box.vx, vy: box.vy, throat: box.throat};
-    const result = moveFreely(game, t, dt, thrust);
+    const result = moveFreely(game, t, dt, thrust, ghost);
     box.x = t.x - box.w / 2;
     box.y = t.y - box.h / 2;
     box.vx = t.vx;

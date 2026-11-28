@@ -5,11 +5,56 @@
  * @typedef {import('../types.js').DifficultyName} DifficultyName
  */
 
-/** @type {Record<DifficultyName, Difficulty>} */
+/**
+ * Peaceful is a spectator mode for exploring: no enemies, and the player is a ghost that nothing can hurt or pull. Easy brings few enemies who aim
+ * badly, notice you late and hit softly, and patches the hull back quickly; hard is the game at full strength.
+ * @type {Record<DifficultyName, Difficulty>}
+ */
 export const DIFFICULTIES = {
-    easy: {maxEnemies: 5, spawnIntervalMs: 4500, initialEnemies: 3},
-    medium: {maxEnemies: 8, spawnIntervalMs: 3200, initialEnemies: 5},
-    hard: {maxEnemies: 14, spawnIntervalMs: 2000, initialEnemies: 8},
+    peaceful: {
+        hostile: false,
+        spectator: true,
+        maxEnemies: 0,
+        spawnIntervalMs: Infinity,
+        initialEnemies: 0,
+        enemyDamage: 0,
+        enemyAimError: 1,
+        enemyAwareness: 1,
+        hullRepair: 0.03,
+    },
+    easy: {
+        hostile: true,
+        spectator: false,
+        maxEnemies: 3,
+        spawnIntervalMs: 9000,
+        initialEnemies: 1,
+        enemyDamage: 0.4,
+        enemyAimError: 2.5,
+        enemyAwareness: 0.6,
+        hullRepair: 0.02,
+    },
+    medium: {
+        hostile: true,
+        spectator: false,
+        maxEnemies: 6,
+        spawnIntervalMs: 4500,
+        initialEnemies: 3,
+        enemyDamage: 0.7,
+        enemyAimError: 1.5,
+        enemyAwareness: 0.85,
+        hullRepair: 0.008,
+    },
+    hard: {
+        hostile: true,
+        spectator: false,
+        maxEnemies: 12,
+        spawnIntervalMs: 2500,
+        initialEnemies: 6,
+        enemyDamage: 1,
+        enemyAimError: 1,
+        enemyAwareness: 1,
+        hullRepair: 0,
+    },
 };
 
 /**
@@ -18,19 +63,22 @@ export const DIFFICULTIES = {
  * @returns {DifficultyName}
  */
 export function parseDifficulty(text) {
-    if (text === 'easy' || text === 'medium' || text === 'hard') {
+    if (text === 'peaceful' || text === 'easy' || text === 'medium' || text === 'hard') {
         return text;
     }
     throw new Error(`invalid difficulty "${text}"`);
 }
 
 /**
- * On the start screen any key launches the game: 1 is easy, 3 is hard, anything else medium.
+ * On the start screen any key launches the game: 0 is peaceful, 1 easy, 3 hard, anything else medium.
  * @param {string} key
  * @param {string} code
  * @returns {DifficultyName}
  */
 export function difficultyForKey(key, code) {
+    if (key === '0' || code === 'Digit0') {
+        return 'peaceful';
+    }
     if (key === '1' || code === 'Digit1') {
         return 'easy';
     }

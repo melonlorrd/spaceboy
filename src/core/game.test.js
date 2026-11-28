@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
 import {idleControls, runFrames, seededRng, testGame} from '../testing.js';
-import {frameStep, isOver, stepGame} from './game.js';
+import {alarmList} from './alarms.js';
+import {frameStep, isOver, stepGame, timeWarp} from './game.js';
+import {navigation} from './navigation.js';
 import {SECTOR_SIZE} from './sectors.js';
 import {BOOST_COST_PER_DV, BOOST_RESTART, centerOf, createShip} from './ship.js';
 
@@ -72,7 +74,8 @@ test('a bomb explodes without stopping the game and damages ships in range', () 
     runFrames(game, 1, () => idleControls({bomb: true}));
     assert.equal(p.bombs, 4);
     runFrames(game, 200);
-    assert.ok(isOver(game), 'a bomb dropped where you stand hits you');
+    assert.ok(p.hp < p.maxHp - 140, 'a bomb dropped where you stand hits you hard');
+    assert.ok(!isOver(game), 'but the suit survives one');
     assert.equal(game.projectiles.filter((b) => b.kind === 'bomb').length, 0);
 });
 
@@ -81,7 +84,7 @@ test('flying away from your bomb keeps you safe', () => {
     game.ships = [game.ships[0]];
     runFrames(game, 1, () => idleControls({bomb: true}));
     runFrames(game, 200, () => idleControls({move: {x: -1, y: 0}}));
-    assert.equal(game.ships[0].hp, 100);
+    assert.equal(game.ships[0].hp, game.ships[0].maxHp);
 });
 
 test('a torpedo hit does not stop the game', () => {
@@ -114,7 +117,7 @@ test('flying straight into wormhole Alpha comes out at Omega, and a fast transit
         }
         assert.ok(frames < 300, 'the ship came out near Omega');
         assert.ok(game.sounds.some((s) => s.name === 'wormholeEnter'));
-        return 100 - p.hp;
+        return p.maxHp - p.hp;
     };
     const slow = transit(false);
     const fast = transit(true);
@@ -145,7 +148,10 @@ test('tides shred a ship before it reaches a stellar black hole horizon', () => 
 
 test('with no input the flight computer holds the ship still against the sun pull', () => {
     const game = testGame();
+    // Nothing else around: no arrivals, and no asteroid drifting through.
     game.ships = [game.ships[0]];
+    game.spawnTimerMs = -1e9;
+    game.asteroids = [];
     const start = centerOf(game.ships[0]);
     runFrames(game, 600);
     const end = centerOf(game.ships[0]);
@@ -218,6 +224,58 @@ test('shooting an asteroid to pieces pays out or drops a crate', () => {
     assert.ok(game.score > 0 || game.crates.length > 0);
 });
 
+test('peaceful mode has no enemies, ever, and offers no hunting jobs', () => {
+    const game = testGame({difficulty: 'peaceful'});
+    assert.equal(game.ships.length, 1);
+    runFrames(game, 60 * 60);
+    assert.equal(game.ships.length, 1);
+    assert.notEqual(game.contracts.current?.kind, 'hunt');
+});
+
+test('in peaceful mode the player is a spectator: parked in the Sun, nothing happens', () => {
+    const game = testGame({difficulty: 'peaceful'});
+    const p = game.ships[0];
+    const sun = game.bodies.find((b) => b.name === 'SOL PRIME');
+    assert.ok(sun);
+    Object.assign(p, {x: sun.x - 19, y: sun.y - 19});
+    runFrames(game, 300);
+    assert.equal(p.hp, p.maxHp);
+    assert.ok(Math.hypot(p.x + 19 - sun.x, p.y + 19 - sun.y) < 1, 'no pull either');
+    assert.deepEqual(alarmList(game, navigation(game)), []);
+});
+
+test('in peaceful mode the player flies straight through a black hole and out the other side', () => {
+    const game = testGame({difficulty: 'peaceful'});
+    const p = game.ships[0];
+    const hole = game.sectors.get('1,1')?.blackHoles[0];
+    assert.ok(hole);
+    Object.assign(p, {x: hole.x - 300 - 19, y: hole.y - 19});
+    runFrames(game, 120, () => idleControls({move: {x: 1, y: 0}, moveHeld: true}));
+    assert.equal(p.hp, p.maxHp);
+    assert.ok(p.x + 19 > hole.x + 200, `got to ${p.x + 19 - hole.x} past the hole`);
+});
+
+test('damage control patches the hull on every level but hard', async (t) => {
+    const cases = [
+        ['peaceful', 'peaceful', true],
+        ['easy', 'easy', true],
+        ['medium', 'medium', true],
+        ['hard', 'hard', false],
+    ];
+    for (const [name, difficulty, heals] of cases) {
+        await t.test(name, () => {
+            const game = emptySpace(testGame({difficulty}));
+            game.ships = [game.ships[0]];
+            game.spawnTimerMs = -1e9;
+            const p = game.ships[0];
+            p.hp = 50;
+            runFrames(game, 600);
+            assert.equal(p.hp > 50, heals);
+            assert.ok(p.hp <= p.maxHp);
+        });
+    }
+});
+
 test('the high score follows the score up but never down', () => {
     const game = testGame({highScore: 500});
     game.ships = [game.ships[0]];
@@ -258,4 +316,74 @@ test('weaving on the afterburner drains it, it stays off while held, and relight
     runFrames(game, 10, () => idleControls());
     runFrames(game, 1, weave);
     assert.ok(p.boosting, 'relit once recharged');
+});
+
+test('timeWarp: a slow clock means more universe time per frame, at most twice as much', async (t) => {
+    const cases = [
+        ['far from any mass', 1, 1],
+        ['near the Sun', 0.992, 1 / 0.992],
+        ['at Gargantua ISCO', Math.sqrt(1 - 1 / 3), 1 / Math.sqrt(2 / 3)],
+        ['at the cap', 0.5, 2],
+        ['deeper still', 0.1, 2],
+    ];
+    for (const [name, rate, want] of cases) {
+        await t.test(name, () => {
+            assert.ok(Math.abs(timeWarp(rate) - want) < 1e-9);
+        });
+    }
+});
+
+test('deep in a black hole well the universe clock runs ahead of the pilot', () => {
+    const game = testGame();
+    game.ships = [game.ships[0]];
+    const hole = game.sectors.get('1,1')?.blackHoles[0];
+    assert.ok(hole);
+    Object.assign(game.ships[0], {x: hole.x + 120 - 19, y: hole.y - 19, hp: 1e9});
+    stepGame(game, idleControls(), 1);
+    assert.equal(game.shipTime, 1);
+    assert.ok(game.time > 1.05, `${game.time}`);
+});
+
+test('holding the laser heats the hull until it locks out', () => {
+    const game = emptySpace(testGame());
+    game.ships = [game.ships[0]];
+    const p = Object.assign(game.ships[0], {weapons: ['laser', null], temp: 1200});
+    let beams = 0;
+    for (let i = 0; i < 200; i++) {
+        stepGame(game, idleControls({fire: true, aimKeys: {x: 1, y: 0}}), 1);
+        beams += p.beam ? 1 : 0;
+    }
+    assert.ok(beams > 20 && beams < 200, `${beams} frames of beam`);
+    assert.ok(p.temp > 1700);
+});
+
+test('radiators bring a hot hull down faster, and R and T flip radiators and sensors', () => {
+    const cool = (/** @type {boolean} */ deployed) => {
+        const game = emptySpace(testGame());
+        game.ships = [game.ships[0]];
+        const p = Object.assign(game.ships[0], {temp: 1800});
+        if (deployed) {
+            stepGame(game, idleControls({radiators: true}), 1);
+        }
+        runFrames(game, 60);
+        return p.temp;
+    };
+    assert.ok(cool(true) < cool(false) - 100);
+    const game = testGame();
+    stepGame(game, idleControls({sensors: true}), 1);
+    assert.equal(game.ships[0].activeSensors, false);
+});
+
+test('an enemy finds a player whose radar transmits, but not a cold passive one at the same range', () => {
+    const notices = (/** @type {boolean} */ active) => {
+        const game = emptySpace(testGame());
+        const p = Object.assign(game.ships[0], {activeSensors: active, temp: 300});
+        const enemy = createShip(p.x + 500, p.y, false);
+        game.ships = [p, enemy];
+        game.spawnTimerMs = -1e9;
+        stepGame(game, idleControls(), 1);
+        return enemy.alertTimer > 0;
+    };
+    assert.equal(notices(true), true);
+    assert.equal(notices(false), false);
 });

@@ -12,6 +12,8 @@ export function renderTouchLayout(doc, layout) {
     }
     byId(doc, 'mobile-actions').style.display = layout.actions ? 'flex' : 'none';
     byId(doc, 'touch-toggle').textContent = layout.label;
+    // The thumbs own the bottom corners while touch controls show, so the stylesheet moves panels out of their way.
+    doc.body.classList.toggle('touch', layout.sticks || layout.actions);
 }
 
 /**

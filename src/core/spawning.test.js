@@ -35,9 +35,10 @@ test('enemyClassesFor', async (t) => {
 
 test('the opening wave and later arrivals respect the difficulty', async (t) => {
     const cases = [
-        ['easy', 'easy', 3, 5],
-        ['medium', 'medium', 5, 8],
-        ['hard', 'hard', 8, 14],
+        ['peaceful', 'peaceful', 0, 0],
+        ['easy', 'easy', 1, 3],
+        ['medium', 'medium', 3, 6],
+        ['hard', 'hard', 6, 12],
     ];
     for (const [name, difficulty, opening, cap] of cases) {
         await t.test(name, () => {

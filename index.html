@@ -4,112 +4,133 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Spaceboy</title>
-    <link rel="stylesheet" href="style.css?v=20261001_final">
+    <link rel="stylesheet" href="style.css?v=20261128">
 </head>
 <body>
-    <header id="hud-header">
-        <div id="top-left-controls">
-            <button type="button" id="touch-toggle" class="ctrl-btn" tabindex="-1">DESKTOP</button>
-            <button type="button" id="sound-toggle" class="ctrl-btn" tabindex="-1">AUDIO: ON</button>
-            <button type="button" id="pause-toggle" class="ctrl-btn" tabindex="-1">PAUSE</button>
-            <button type="button" id="fullscreen-toggle" class="ctrl-btn" tabindex="-1">FULL</button>
-        </div>
+    <canvas id="gameCanvas" tabindex="0"></canvas>
 
-        <div id="ui-top" class="panel">
-            <div class="min-stat gauge">
+    <div id="hud">
+        <section id="ship-panel" class="panel">
+            <div class="panel-title">SHIP</div>
+            <div class="gauge-row">
                 <span class="label">HULL</span>
-                <span class="gauge-track"><span class="gauge-fill" id="health-bar"></span></span>
-                <span id="health-val" class="gauge-val">100%</span>
+                <span class="gauge"><span class="gauge-fill" id="hull-bar"></span><span class="band band-low"></span></span>
+                <span id="hull-val" class="readout">100%</span>
             </div>
-            <div class="min-stat gauge power">
-                <span class="label">PWR</span>
-                <span class="gauge-track"><span class="gauge-fill" id="fuel-bar"></span></span>
-                <span id="fuel-val" class="gauge-val">100%</span>
+            <div class="gauge-row">
+                <span class="label">HEAT</span>
+                <span class="gauge"><span class="gauge-fill" id="heat-bar"></span><span class="band band-caution"></span><span class="band band-high"></span><span class="gauge-marker" id="heat-target"></span></span>
+                <span id="heat-val" class="readout">0 K</span>
             </div>
-            <div class="min-stat stat-divider">
-                <span class="label">VEL</span> <span id="speed-val" class="value speed">0.000 c</span>
+            <div class="gauge-row">
+                <span class="label">&Delta;V</span>
+                <span class="gauge"><span class="gauge-fill" id="dv-bar"></span><span class="band band-restart"></span></span>
+                <span id="dv-val" class="readout">0.00 c</span>
             </div>
-            <div class="min-stat stat-divider">
-                <span id="weapon-name" class="value">PISTOL</span> <span class="label">BMB</span> <span id="bomb-count" class="value">5</span>
+            <div class="row vel"><span class="label">VEL</span><span id="speed-val" class="readout">0.000 c</span></div>
+            <div class="row"><span id="weapon-name" class="readout">PISTOL</span><span><span class="label">BMB</span> <span id="bomb-count" class="readout">5</span></span></div>
+            <div class="row"><span id="radiator-state" class="tag">RAD STOWED</span><span id="sensor-state" class="tag">RADAR ACTIVE</span></div>
+            <div class="systems">
+                <span class="sys" id="sys-0">ENG</span><span class="sys" id="sys-1">SNS</span><span class="sys" id="sys-2">RAD</span><span class="sys" id="sys-3">RCT</span><span class="sys" id="sys-4">WPN</span>
             </div>
-            <div class="min-stat stat-divider" id="status-effect" style="display: none">DEFLECTOR: 60S</div>
-            <div class="min-stat stat-divider">
-                <span class="label">W$</span> <span id="score" class="value bounty">0</span> <span class="label">BEST</span> <span id="high-score" class="value">0</span>
-            </div>
+            <div class="row" id="status-effect" style="display: none">DEFLECTOR</div>
+            <div class="row score"><span><span class="label">W$</span> <span id="score" class="readout">0</span></span><span><span class="label">BEST</span> <span id="high-score" class="readout">0</span></span></div>
+        </section>
+
+        <div id="master" class="master" style="display: none">
+            <span id="master-level" class="master-level">MASTER CAUTION</span>
+            <span id="master-text" class="master-text"></span>
+            <span id="master-count" class="master-count"></span>
         </div>
 
-        <div id="minimap-panel">
-            <canvas id="minimapCanvas" width="160" height="120"></canvas>
+        <section id="target-panel" class="panel" style="display: none">
+            <div class="panel-title">TARGET <span id="target-name"></span></div>
+            <div class="gauge-row">
+                <span class="label">HULL</span>
+                <span class="gauge"><span class="gauge-fill" id="target-bar"></span></span>
+            </div>
+            <div class="row"><span id="target-range"></span><span id="target-closing"></span></div>
+            <div class="row"><span id="target-closest"></span><span id="target-signature"></span></div>
+        </section>
+
+        <aside id="nav-panel" class="panel">
+            <div class="panel-title">NAV</div>
+            <div id="nav-location" class="nav-location">SOL PRIME</div>
+            <div id="nav-kind" class="nav-kind">G2V MAIN-SEQUENCE STAR</div>
+            <div class="nav-row"><span id="nav-sector">SECTOR 0 : 0</span><span id="nav-range">RANGE 0.00 AU</span></div>
+            <div class="nav-row" id="nav-twr" style="display: none"></div>
+            <div class="nav-row" id="nav-orbit" style="display: none"></div>
+            <div class="nav-row hint" id="nav-oberth" style="display: none"></div>
+            <div class="nav-row clocks" id="nav-clocks" style="display: none"><span id="nav-ship-clock"></span><span id="nav-universe-clock"></span><span id="nav-clock-rate"></span></div>
+            <div class="nav-row summary" id="nav-summary"></div>
+            <div class="contract" id="contract-box" style="display: none">
+                <div class="panel-title">CONTRACT</div>
+                <div id="contract"></div>
+                <div id="contract-status" class="nav-kind"></div>
+            </div>
+        </aside>
+
+        <div id="minimap-panel" class="panel">
+            <canvas id="minimapCanvas" width="200" height="200"></canvas>
         </div>
-    </header>
+    </div>
 
-    <aside id="nav-panel" class="panel">
-        <div class="nav-title">NAV</div>
-        <div id="nav-location" class="nav-location">SOL PRIME</div>
-        <div id="nav-kind" class="nav-kind">G2V MAIN-SEQUENCE STAR</div>
-        <div class="nav-row"><span id="nav-sector">SECTOR 0 : 0</span><span id="nav-range">RANGE 0.00 AU</span></div>
-        <div class="nav-row"><span id="nav-twr">TWR 0.00</span><span id="nav-hull">HULL 0 K</span></div>
-        <div class="nav-row" id="nav-orbit">ORBIT NONE</div>
-        <div class="nav-row clocks"><span id="nav-ship-clock">SHIP 00:00.0</span><span id="nav-universe-clock">UNIV 00:00.0</span><span id="nav-clock-rate">RATE x1.000</span></div>
-    </aside>
+    <div id="controls">
+        <button type="button" id="touch-toggle" class="ctrl-btn" tabindex="-1">DESKTOP</button>
+        <button type="button" id="sound-toggle" class="ctrl-btn" tabindex="-1">AUDIO: ON</button>
+        <button type="button" id="pause-toggle" class="ctrl-btn" tabindex="-1">PAUSE</button>
+        <button type="button" id="fullscreen-toggle" class="ctrl-btn" tabindex="-1">FULL</button>
+    </div>
 
-    <div id="warnings"></div>
-
-    <!-- Movement Joystick (Left) -->
     <div id="touch-joystick" class="touch-stick" style="display: none;">
         <div id="touch-knob" class="stick-knob"></div>
     </div>
-
-    <!-- Aiming & Auto-fire Joystick (Right) -->
     <div id="touch-aim-joystick" class="touch-stick" style="display: none;">
-        <div id="touch-aim-knob" class="stick-knob" style="background: rgba(231,76,60,0.45);"></div>
+        <div id="touch-aim-knob" class="stick-knob"></div>
     </div>
-
-    <!-- Mobile Quick Action Buttons (Positioned neatly above right stick) -->
     <div id="mobile-actions" style="display: none;">
+        <button type="button" id="rad-btn" class="mob-btn" tabindex="-1">RAD</button>
+        <button type="button" id="sns-btn" class="mob-btn" tabindex="-1">SNS</button>
         <button type="button" id="swp-btn" class="mob-btn" tabindex="-1">SWP</button>
         <button type="button" id="bmb-btn" class="mob-btn" tabindex="-1">BMB</button>
     </div>
 
-    <canvas id="gameCanvas" tabindex="0"></canvas>
-
     <div id="pause-overlay" class="loader-overlay" style="display: none;">
-        <div class="loader-content" style="border-color: #f1c40f;">
-            <h1 style="color: #f1c40f; font-size: 2.2em;">MISSION PAUSED</h1>
-            <p style="color: #bdc3c7; margin-bottom: 20px;">Take a breather, Spaceboy.</p>
-            <div style="display: flex; gap: 15px; justify-content: center;">
-                <button type="button" id="resume-btn" class="ctrl-btn main-btn" tabindex="-1" style="border-color: #2ecc71; color: #2ecc71;">RESUME</button>
-                <button type="button" id="abort-btn" class="ctrl-btn main-btn" tabindex="-1" style="border-color: #e74c3c; color: #e74c3c;">ABORT</button>
+        <div class="loader-content">
+            <h1>PAUSED</h1>
+            <p class="dim">Systems holding. The universe is not.</p>
+            <div class="button-row">
+                <button type="button" id="resume-btn" class="ctrl-btn main-btn" tabindex="-1">RESUME</button>
+                <button type="button" id="abort-btn" class="ctrl-btn main-btn danger" tabindex="-1">ABORT</button>
             </div>
         </div>
     </div>
 
-    <button type="button" id="restart-btn" class="ctrl-btn" tabindex="-1" style="display: none; position: absolute; top: 62%; left: 50%; transform: translate(-50%, -50%); font-size: 18px; padding: 12px 28px; border: 2px solid #e74c3c; color: #e74c3c; background: rgba(20, 5, 5, 0.95); z-index: 20;">RESTART MISSION</button>
+    <button type="button" id="restart-btn" class="ctrl-btn main-btn danger" tabindex="-1" style="display: none;">RESTART MISSION</button>
 
     <div id="loader-screen" class="loader-overlay">
         <div class="loader-content">
             <h1>SPACEBOY</h1>
             <div class="instructions">
-                <h2>GUIDE & CONTROLS</h2>
+                <h2>CONTROLS</h2>
                 <ul>
-                    <li><span class="highlight">W, A, S, D</span> or <span class="highlight">Arrow Keys</span> - Thruster Vector Movement</li>
-                    <li><span class="highlight">Mouse</span> or <span class="highlight">Space / Enter / J</span> - Aim & Shoot</li>
-                    <li><span class="highlight">Shift</span> - Fusion Afterburner Overdrive</li>
-                    <li><span class="highlight">Q / X</span> or <span class="highlight">1 / 2</span> or <span class="highlight">Scroll</span> - Swap Weapons</li>
-                    <li><span class="highlight">F / E</span> - Deploy Demolition Bomb</li>
-                    <li><span class="highlight">P / Esc</span> - Pause Mission | <span class="highlight">M</span> - Toggle Audio</li>
-                    <li><span class="highlight">Twin-Stick Touch</span> - Left stick moves, Right stick aims/fires</li>
+                    <li><span class="highlight">W A S D</span> or <span class="highlight">Arrow keys</span>: thrust (arrows also aim)</li>
+                    <li><span class="highlight">Mouse</span> or <span class="highlight">Space / Enter / J</span>: aim and fire; hold for the laser</li>
+                    <li><span class="highlight">Shift</span>: afterburner, paid for in delta-v</li>
+                    <li><span class="highlight">R</span>: radiators &middot; <span class="highlight">T</span>: radar or passive IR &middot; <span class="highlight">C</span>: acknowledge alarm</li>
+                    <li><span class="highlight">Q / X</span>, <span class="highlight">1 / 2</span> or <span class="highlight">scroll</span>: swap weapons &middot; <span class="highlight">F / E</span>: bomb</li>
+                    <li><span class="highlight">P / Esc</span>: pause &middot; <span class="highlight">M</span>: mute</li>
+                    <li><span class="highlight">Touch</span>: left half moves, right half aims and fires</li>
                 </ul>
-                <p>Navigate an infinite cosmos that runs on real physics. Planets orbit their stars, everything falls under the same gravity, and your flight computer can only fight it as hard as your engines allow. Dive straight into a wormhole's throat to come out the other mouth. Beware of spinning black holes: they drag spacetime, bend your laser and tear apart anything that strays too close!</p>
+                <p>An endless universe that runs on real physics. Everything falls under the same gravity, and your flight computer can only fight it as hard as your engines allow. Heat is your real limit: guns, the laser and the afterburner warm the hull, and only radiators and shadow cool it. Your heat and your radar give you away; run cold and passive to go unseen.</p>
             </div>
-            <div class="difficulty-selection" style="display: flex; gap: 10px; justify-content: center;">
+            <div class="button-row">
+                <button type="button" class="ctrl-btn main-btn start-diff-btn" data-diff="peaceful" tabindex="-1">EXPLORE</button>
                 <button type="button" class="ctrl-btn main-btn start-diff-btn" data-diff="easy" tabindex="-1">EASY</button>
                 <button type="button" class="ctrl-btn main-btn start-diff-btn" data-diff="medium" tabindex="-1">MEDIUM</button>
                 <button type="button" class="ctrl-btn main-btn start-diff-btn" data-diff="hard" tabindex="-1">HARD</button>
             </div>
-            <p style="color: #2ecc71; font-weight: bold; font-size: 14px; margin-top: 14px; letter-spacing: 1px;">
-                PRESS [ENTER], [SPACE], OR ANY KEY TO LAUNCH
-            </p>
+            <p class="dim">EXPLORE: NO ENEMIES, JUST THE UNIVERSE &middot; PRESS 0 TO EXPLORE, 1 EASY, 3 HARD, ANY OTHER KEY MEDIUM</p>
         </div>
     </div>
 

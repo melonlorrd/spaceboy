@@ -77,6 +77,22 @@ function notesFor(name, variant) {
             ];
         case 'wormholeExit':
             return [{wave: 'sine', from: 100, to: 850, seconds: 0.22, volume: 0.45}];
+        case 'alarm':
+            return variant === 'warning'
+                ? [
+                      {wave: 'square', from: 880, to: null, seconds: 0.12, volume: 0.22},
+                      {wave: 'square', from: 660, to: null, seconds: 0.12, volume: 0.22, delay: 0.16},
+                  ]
+                : [{wave: 'triangle', from: 520, to: null, seconds: 0.18, volume: 0.3}];
+        case 'contract':
+            return (variant === 'complete' ? [523, 659, 784] : [392, 330, 262]).map((from, i) => ({
+                wave: 'sine',
+                from,
+                to: null,
+                seconds: 0.14,
+                volume: 0.3,
+                delay: i * 0.1,
+            }));
         default:
             throw new Error(`unknown sound "${name}"`);
     }

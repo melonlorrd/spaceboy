@@ -54,6 +54,10 @@ test('ui reads no storage, network or clock of its own', () => {
     }
 });
 
+test('ui makes no canvases of its own; the entry point hands it a factory', () => {
+    assertNone(layer('ui/'), /\bcreateElement\s*\(\s*['"]canvas|\bnew\s+OffscreenCanvas\b/, 'ui must draw on surfaces it is given');
+});
+
 test('nothing calls the network', () => {
     assertNone(FILES, /\bfetch\s*\(|XMLHttpRequest|WebSocket/, 'the game makes no network calls');
 });

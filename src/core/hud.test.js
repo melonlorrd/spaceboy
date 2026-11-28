@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
 import {testGame} from '../testing.js';
-import {formatHighScore, hudView, parseHighScore, percent} from './hud.js';
+import {formatHighScore, hudView, parseHighScore, percent, systemState} from './hud.js';
+import {createShip} from './ship.js';
 
 test('percent', async (t) => {
     const cases = [
@@ -55,14 +56,20 @@ test('hudView', async (t) => {
             'fresh game',
             () => {},
             {
-                health: '100%',
-                fuel: '100%',
+                hull: '100%',
+                deltaV: '0.57 c',
                 speed: '0.000 c',
                 weapons: '> PISTOL | EMPTY',
                 bombs: '5',
+                radiators: 'RAD STOWED',
+                sensors: 'RADAR ACTIVE',
                 status: null,
                 score: '0',
                 highScore: '900',
+                twr: null,
+                orbit: null,
+                shipClock: null,
+                target: null,
             },
         ],
         [
@@ -73,20 +80,96 @@ test('hudView', async (t) => {
             },
             {weapons: 'SMG | > LASER'},
         ],
+        [
+            'an overheated laser says so',
+            (g) => Object.assign(g.ships[0], {weapons: ['laser', null], laserLocked: true}),
+            {weapons: '> LASER HOT | EMPTY'},
+        ],
         ['speed as a fraction of light speed', (g) => Object.assign(g.ships[0], {vx: 21, vy: 28}), {speed: '0.500 c'}],
-        ['deflector rounds seconds up', (g) => Object.assign(g.ships[0], {deflector: true, deflectorTimer: 61}), {status: 'DEFLECTOR: 2S'}],
+        ['deflector rounds seconds up', (g) => Object.assign(g.ships[0], {deflector: true, deflectorTimer: 61}), {status: 'DEFLECTOR 2 s'}],
         ['expired deflector shows nothing', (g) => Object.assign(g.ships[0], {deflector: true, deflectorTimer: 0}), {status: null}],
-        ['dead player shows 0%', (g) => Object.assign(g.ships[0], {hp: -30}), {health: '0%'}],
+        ['dead player shows 0%', (g) => Object.assign(g.ships[0], {hp: -30}), {hull: '0%', hullLevel: 'warning'}],
+        ['an empty tank has no delta-v', (g) => Object.assign(g.ships[0], {fuel: 0}), {deltaV: '0.00 c', deltaVFraction: 0}],
+        [
+            'deployed radiators and passive sensors',
+            (g) => Object.assign(g.ships[0], {radiators: true, activeSensors: false}),
+            {radiators: 'RAD DEPLOYED', sensors: 'PASSIVE IR'},
+        ],
+        ['a hot hull turns the gauge amber', (g) => Object.assign(g.ships[0], {temp: 1650}), {heat: '1650 K', heatLevel: 'caution'}],
+        ['a hull near melting turns it red', (g) => Object.assign(g.ships[0], {temp: 1850}), {heatLevel: 'warning'}],
         ['score', (g) => Object.assign(g, {score: 4200}), {score: '4200'}],
     ];
     for (const [name, change, want] of cases) {
         await t.test(name, () => {
             const game = testGame({highScore: 900});
+            game.ships = [game.ships[0]];
             change(game);
             const view = hudView(game);
             for (const [field, value] of Object.entries(want)) {
-                assert.equal(view[field], value, field);
+                assert.deepEqual(view[field], value, field);
             }
+        });
+    }
+});
+
+test('hudView shows engine margin, clocks and orbits only when they matter', () => {
+    const game = testGame();
+    game.ships = [game.ships[0]];
+    const home = hudView(game);
+    assert.equal(home.twr, null);
+    assert.match(
+        home.navSummary,
+        /^TWR [\d.]+ · CLOCK x[\d.]+ · NO STABLE ORBIT$/,
+        'the hull is warm at home, so it shows in full instead',
+    );
+    const hole = game.sectors.get('1,1')?.blackHoles[0];
+    assert.ok(hole);
+    Object.assign(game.ships[0], {x: hole.x + 150 - 19, y: hole.y - 19});
+    const deep = hudView(game);
+    assert.match(deep.twr ?? '', /^TWR 0\./);
+    assert.match(deep.shipClock ?? '', /^SHIP /);
+    assert.match(deep.orbit ?? '', /^PLUNGING/);
+});
+
+test('hudView puts the loudest alarm first and counts the rest', () => {
+    const game = testGame();
+    game.ships = [game.ships[0]];
+    Object.assign(game.ships[0], {hp: 10, temp: 1900});
+    const view = hudView(game);
+    assert.equal(view.alarm?.level, 'warning');
+    assert.equal(view.alarm?.id, 'heat');
+    assert.equal(view.alarmCount, '+1');
+    assert.equal(view.acknowledged, false);
+    game.acknowledged = ['heat', 'hull'];
+    const quiet = hudView(game);
+    assert.equal(quiet.acknowledged, true);
+});
+
+test('hudView describes the locked target', () => {
+    const game = testGame();
+    const player = game.ships[0];
+    const enemy = createShip(player.x + 300, player.y, false, 'sniper');
+    enemy.vx = -7;
+    game.ships = [player, enemy];
+    player.aimAngle = 0;
+    const view = hudView(game);
+    assert.equal(view.target?.name, 'SNIPER');
+    assert.match(view.target?.closing ?? '', /^Vc \+0\.100 c$/);
+    assert.match(view.target?.closest ?? '', /^TCA 0\.7 s$/);
+    assert.equal(view.target?.hull, 1);
+});
+
+test('systemState', async (t) => {
+    const cases = [
+        ['working', 1, 'ok'],
+        ['just caution', 0.59, 'caution'],
+        ['at the caution line', 0.6, 'ok'],
+        ['failing', 0.2, 'fail'],
+        ['wrecked', 0, 'fail'],
+    ];
+    for (const [name, health, want] of cases) {
+        await t.test(name, () => {
+            assert.equal(systemState(health), want);
         });
     }
 });

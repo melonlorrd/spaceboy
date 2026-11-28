@@ -1,6 +1,6 @@
-// Supply crates: falling freely under gravity and through wormholes, and being picked up.
+// Supply crates: cargo containers falling freely under gravity and through wormholes, tumbling, and being picked up.
 
-import {burst, floatText, playSound, tidalDisruption} from './effects.js';
+import {burst, floatText, playSound, TEXT_INFO, tidalDisruption} from './effects.js';
 import {moveBox} from './motion.js';
 
 /**
@@ -18,6 +18,7 @@ const CRATE_SIZE = 20;
 const MAX_BOMBS = 5;
 const DEFLECTOR_FRAMES = 3600;
 const PICKUP_SCORE = 100;
+const TUMBLE_RATE = 0.02;
 
 /** @param {Rng} rng */
 export function randomCrateKind(rng) {
@@ -33,7 +34,7 @@ export function randomCrateKind(rng) {
  * @param {number} [vy]
  */
 export function spawnCrate(game, x, y, kind, vx = 0, vy = 0) {
-    game.crates.push({x, y, vx, vy, w: CRATE_SIZE, h: CRATE_SIZE, kind, bob: game.rng() * Math.PI * 2, dead: false, throat: null});
+    game.crates.push({x, y, vx, vy, w: CRATE_SIZE, h: CRATE_SIZE, kind, spin: game.rng() * Math.PI * 2, dead: false, throat: null});
 }
 
 /**
@@ -48,7 +49,7 @@ export function updateCrates(game, dt) {
 }
 
 /**
- * Gives a crate's contents to a ship and returns the label to show.
+ * Gives a crate's contents to a ship and returns the label to show. A repair crate also patches every subsystem.
  * @param {Ship} ship
  * @param {CrateKind} kind
  */
@@ -56,7 +57,8 @@ export function applyPickup(ship, kind) {
     if (kind === 'durability') {
         ship.maxHp += 50;
         ship.hp = ship.maxHp;
-        return '+MAX HP';
+        ship.systems = {engine: 1, sensors: 1, radiators: 1, reactor: 1, weapons: 1};
+        return '+MAX HP, SYSTEMS REPAIRED';
     }
     if (kind === 'deflector') {
         ship.deflector = true;
@@ -77,7 +79,7 @@ export function applyPickup(ship, kind) {
  * @param {number} dt
  */
 function updateCrate(game, crate, dt) {
-    crate.bob += 0.05 * dt;
+    crate.spin += TUMBLE_RATE * dt;
     const {captured, transited} = moveBox(game, crate, dt);
     if (captured) {
         crate.dead = true;
@@ -92,7 +94,7 @@ function updateCrate(game, crate, dt) {
     const cy = crate.y + crate.h / 2;
     if (game.bodies.some((b) => Math.hypot(b.x - cx, b.y - cy) <= b.radius)) {
         crate.dead = true;
-        burst(game, cx, cy, '#7f8c8d', 8, 3);
+        burst(game, cx, cy, '#8d8a84', 8, 3);
         return;
     }
     checkPickup(game, crate);
@@ -114,9 +116,8 @@ function checkPickup(game, crate) {
     crate.dead = true;
     if (ship.isPlayer) {
         game.score += PICKUP_SCORE;
-        floatText(game, crate.x + crate.w / 2, crate.y, label, '#3498db', 14);
+        floatText(game, crate.x + crate.w / 2, crate.y, label, TEXT_INFO);
     }
-    burst(game, crate.x + 10, crate.y + 10, '#3498db', 10, 5);
 }
 
 /**

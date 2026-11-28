@@ -7,7 +7,13 @@ import {createShip} from './ship.js';
 
 test('applyPickup', async (t) => {
     const cases = [
-        ['durability raises and refills max hp', {hp: 10}, 'durability', '+MAX HP', {hp: 150, maxHp: 150}],
+        [
+            'durability raises and refills max hp and repairs every system',
+            {hp: 10, systems: {engine: 0.2, sensors: 0, radiators: 0.5, reactor: 1, weapons: 0.1}},
+            'durability',
+            '+MAX HP, SYSTEMS REPAIRED',
+            {hp: 250, maxHp: 250, systems: {engine: 1, sensors: 1, radiators: 1, reactor: 1, weapons: 1}},
+        ],
         ['deflector lasts a minute', {}, 'deflector', 'DEFLECTOR ACTIVE', {deflector: true, deflectorTimer: 3600}],
         ['bombs add two', {bombs: 1}, 'bomb', '+2 BOMBS', {bombs: 3}],
         ['bombs cap at five', {bombs: 4}, 'bomb', '+2 BOMBS', {bombs: 5}],
@@ -67,8 +73,9 @@ test('the player scores for a pickup; an enemy does not', async (t) => {
             const {updateCrates} = await import('./crates.js');
             const game = testGame();
             const ship = game.ships[index];
+            ship.weapons = ['pistol', null];
             game.crates = [
-                {x: ship.x + 5, y: ship.y + 5, vx: ship.vx, vy: ship.vy, w: 20, h: 20, kind: 'smg', bob: 0, dead: false, throat: null},
+                {x: ship.x + 5, y: ship.y + 5, vx: ship.vx, vy: ship.vy, w: 20, h: 20, kind: 'smg', spin: 0, dead: false, throat: null},
             ];
             updateCrates(game, 1);
             assert.equal(game.crates.length, 0);

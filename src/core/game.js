@@ -4,17 +4,20 @@ import {steerEnemy} from './ai.js';
 import {updateAsteroids} from './asteroids.js';
 import {diskColor, starColor} from './blackbody.js';
 import {followPlayer, screenToWorld, updateShake, viewCenter} from './camera.js';
+import {createBoard, updateContracts} from './contracts.js';
 import {updateCrates} from './crates.js';
 import {DIFFICULTIES} from './difficulty.js';
 import {updateParticles, updateTexts} from './effects.js';
 import {circularSpeedBlackHole, clocks} from './gravity.js';
 import {applyHazards} from './hazards.js';
 import {moveFreely} from './motion.js';
-import {updateProjectiles} from './projectiles.js';
+import {pointDefense, updateProjectiles} from './projectiles.js';
 import {updateRadarSweep} from './radar.js';
 import {SECTOR_SIZE, updateOrbits, updateSectors} from './sectors.js';
-import {centerOf, createShip, move, thrust, tickTimers} from './ship.js';
+import {recordTrack} from './sensors.js';
+import {centerOf, collideShips, createShip, move, thrust, thrustToward, tickTimers} from './ship.js';
 import {spawnOpeningWave, updateSpawning} from './spawning.js';
+import {environmentKelvin, updateThermal} from './thermal.js';
 import {useWeapons} from './weapons.js';
 
 /**
@@ -36,6 +39,8 @@ const PULSAR_SPIN = 0.04;
 const DISK_DRIFT = 0.04;
 /** Inside the innermost stable orbit there are no circular orbits, so gas plunges at this fraction of the orbital speed. */
 const PLUNGE_FRACTION = 0.5;
+/** The universe runs faster than the pilot's clock by 1 / rate, but never more than twice as fast, to stay playable. */
+const MIN_WARP_RATE = 0.5;
 /** @typedef {import('../types.js').BlackHole} BlackHole */
 
 /**
@@ -60,8 +65,13 @@ export function createGame({difficulty, rng, view, highScore}) {
         score: 0,
         highScore,
         kills: 0,
+        transits: 0,
         spawnTimerMs: 0,
         crateTimerMs: 0,
+        contracts: createBoard(),
+        alarmIds: [],
+        acknowledged: [],
+        alarmTimer: 0,
         ships: [player],
         projectiles: [],
         particles: [],
@@ -80,6 +90,8 @@ export function createGame({difficulty, rng, view, highScore}) {
         sounds: [],
     };
     updateSectors(game, 0, 0);
+    const c = centerOf(player);
+    player.temp = environmentKelvin(game, c.x, c.y);
     spawnOpeningWave(game);
     return game;
 }
@@ -101,16 +113,27 @@ export function isOver(game) {
 }
 
 /**
- * Advances the whole game by dt frames, where 1 is one 60 Hz frame.
+ * How many universe frames pass per frame of the pilot's own time, for a clock running at rate: 1 / rate, capped at 2.
+ * @param {number} rate
+ */
+export function timeWarp(rate) {
+    return 1 / Math.max(rate, MIN_WARP_RATE);
+}
+
+/**
+ * Advances the whole game by dt frames of the pilot's own time, where 1 is one 60 Hz frame. Deep in a gravity well
+ * or at high speed the pilot's clock runs slow, so more universe time passes: everything, the pilot included, is
+ * stepped by that universe time, and contract deadlines come sooner.
  * @param {Game} game
  * @param {Controls} controls
- * @param {number} dt
+ * @param {number} realDt
  */
-export function stepGame(game, controls, dt) {
-    game.time += dt;
+export function stepGame(game, controls, realDt) {
     const player = game.ships[0];
     const c = centerOf(player);
-    game.shipTime += dt * clocks(game, c.x, c.y, player.vx, player.vy).rate;
+    const dt = realDt * timeWarp(clocks(game, c.x, c.y, player.vx, player.vy).rate);
+    game.time += dt;
+    game.shipTime += realDt;
     const center = viewCenter(game);
     updateSectors(game, center.x, center.y);
     updateOrbits(game);
@@ -123,6 +146,7 @@ export function stepGame(game, controls, dt) {
     for (const ship of [...game.ships]) {
         updateShip(game, ship, controls, dt);
     }
+    collideShips(game);
     game.ships = game.ships.filter((s) => s.hp > 0 || s.isPlayer);
     updateProjectiles(game, dt);
     updateParticles(game, dt);
@@ -136,6 +160,9 @@ export function stepGame(game, controls, dt) {
     updateDebris(game, dt);
     updateTexts(game, dt);
     updateRadarSweep(game, dt);
+    if (player.hp > 0) {
+        updateContracts(game, realDt);
+    }
     game.highScore = Math.max(game.highScore, game.score);
 }
 
@@ -150,22 +177,44 @@ function updateShip(game, ship, controls, dt) {
         return;
     }
     tickTimers(ship, dt);
-    const dir = ship.isPlayer ? steerPlayer(game, ship, controls) : steerEnemy(game, ship, game.ships[0], dt);
-    const engine = thrust(game, ship, dir.x, dir.y, ship.isPlayer && controls.boost, dt);
-    if (ship.isPlayer && controls.moveHeld) {
-        ship.thrusting = true;
+    let engine;
+    if (ship.isPlayer) {
+        const dir = steerPlayer(game, ship, controls, dt);
+        engine = thrust(game, ship, dir.x, dir.y, controls.boost, dt);
+        if (controls.moveHeld) {
+            ship.thrusting = true;
+        }
+        pointDefense(game, ship);
+        if (ship.hp < ship.maxHp) {
+            ship.hp = Math.min(ship.maxHp, ship.hp + game.difficulty.hullRepair * dt);
+        }
+    } else {
+        const velocity = steerEnemy(game, ship, game.ships[0], dt);
+        engine = thrustToward(game, ship, velocity.x, velocity.y, false, dt);
     }
     applyHazards(game, ship, move(game, ship, dt, engine), dt);
+    if (ship.hp > 0) {
+        updateThermal(game, ship, dt);
+    }
+    recordTrack(ship, game.time);
 }
 
 /**
- * Aims with the touch stick, then arrow keys, then a recently moved mouse, then the direction of travel.
+ * Aims with the touch stick, then arrow keys, then a recently moved mouse, then the direction of travel, and works
+ * the radiator and sensor switches.
  * @param {Game} game
  * @param {Ship} ship
  * @param {Controls} controls
+ * @param {number} dt
  */
-function steerPlayer(game, ship, controls) {
+function steerPlayer(game, ship, controls, dt) {
     const {move: dir} = controls;
+    if (controls.radiators) {
+        ship.radiators = !ship.radiators;
+    }
+    if (controls.sensors) {
+        ship.activeSensors = !ship.activeSensors;
+    }
     if (controls.aimStick) {
         ship.aimAngle = Math.atan2(controls.aimStick.y, controls.aimStick.x);
     } else if (controls.aimKeys) {
@@ -179,7 +228,7 @@ function steerPlayer(game, ship, controls) {
     } else if (dir.x !== 0 || dir.y !== 0) {
         ship.aimAngle = Math.atan2(dir.y, dir.x);
     }
-    useWeapons(game, ship, controls);
+    useWeapons(game, ship, controls, dt);
     return dir;
 }
 

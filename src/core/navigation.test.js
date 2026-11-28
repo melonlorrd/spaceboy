@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
 import {runFrames, testGame} from '../testing.js';
+import {alarmList} from './alarms.js';
 import {clocks, muOf} from './gravity.js';
-import {hullTemperature} from './hazards.js';
-import {clock, hudView} from './hud.js';
-import {navigation, orbitAround, spectralType} from './navigation.js';
+import {clock} from './hud.js';
+import {navigation, oberthGain, orbitAround, spectralType} from './navigation.js';
 import {HULL_MELTING_K, SECTOR_SIZE} from './sectors.js';
+import {environmentKelvin} from './thermal.js';
 
 test('spectralType matches real stars', async (t) => {
     const cases = [
@@ -62,17 +63,17 @@ test('orbitAround', async (t) => {
     assert.ok(Math.abs(flyby.excessSpeed - Math.sqrt(9 - (2 * sun.mu) / 500)) < 1e-9, 'speed left at infinity from energy');
 });
 
-test('the hull reaches its melting point exactly at a star heat reach', () => {
+test('a hull settles at its melting point exactly at a star heat reach', () => {
     const game = testGame();
     const sun = game.bodies.find((b) => b.name === 'SOL PRIME');
     assert.ok(sun);
     game.bodies = [sun];
-    assert.ok(Math.abs(hullTemperature(game, sun.x + sun.heatRadius, sun.y) - HULL_MELTING_K) < 1);
+    assert.ok(Math.abs(environmentKelvin(game, sun.x + sun.heatRadius, sun.y) - HULL_MELTING_K) < 1);
     const far = 100000;
     const want = sun.temperature * Math.sqrt(sun.radius / (2 * far));
-    assert.ok(Math.abs(hullTemperature(game, sun.x + far, sun.y) - want) < 0.1, 'T sqrt(R / 2d) far from the star');
+    assert.ok(Math.abs(environmentKelvin(game, sun.x + far, sun.y) - want) < 0.1, 'T sqrt(R / 2d) far from the star');
     game.bodies = [];
-    assert.ok(Math.abs(hullTemperature(game, 0, 0) - 2.725) < 1e-9, 'deep space is the cosmic background');
+    assert.ok(Math.abs(environmentKelvin(game, 0, 0) - 2.725) < 1e-9, 'deep space is the cosmic background');
 });
 
 test('a clock held still near a black hole ticks at sqrt(1 - rs / r), and motion slows it further', () => {
@@ -154,9 +155,9 @@ test('the coast path warns of a fall into the horizon, and engines that cannot h
     const nav = navigation(game);
     assert.equal(nav.trajectoryEnd, 'horizon');
     assert.ok(nav.twr < 1);
-    const view = hudView(game, nav);
-    assert.ok(view.warnings.includes('COAST PATH CROSSES THE EVENT HORIZON'));
-    assert.ok(view.warnings.some((w) => w.startsWith('ENGINES CANNOT HOLD POSITION')));
+    const alarms = alarmList(game, nav);
+    assert.deepEqual(alarms[0], {id: 'horizon', level: 'warning', text: 'COAST PATH CROSSES THE EVENT HORIZON'});
+    assert.ok(alarms.some((a) => a.level === 'caution' && a.text.startsWith('ENGINES CANNOT HOLD POSITION')));
     assert.equal(navigation(testGame()).trajectoryEnd, 'coast');
 });
 
@@ -169,4 +170,32 @@ test('the ship clock falls behind the universe near a black hole', () => {
     const home = testGame();
     runFrames(home, 30);
     assert.ok(home.shipTime > home.time * 0.99, 'the Sun slows clocks by only about 0.1%');
+});
+
+test('oberthGain at periapsis of an eccentric orbit, and nothing elsewhere', async (t) => {
+    const sun = {mu: muOf(1)};
+    const ellipse = {
+        bound: true,
+        eccentricity: 0.5,
+        periapsis: 300,
+        apoapsis: 900,
+        period: 1,
+        excessSpeed: 0,
+        periapsisPoint: {x: 0, y: 0},
+        apoapsisPoint: null,
+    };
+    const flyby = {...ellipse, bound: false, eccentricity: 1.5, apoapsis: Infinity, excessSpeed: 2};
+    const cases = [
+        ['at periapsis of an ellipse', ellipse, 300, 3],
+        ['near periapsis', ellipse, 315, 3],
+        ['far from periapsis', ellipse, 600, 0],
+        ['round orbit', {...ellipse, eccentricity: 0.05}, 300, 0],
+        ['escape at periapsis', flyby, 300, Math.sqrt(1 + (2 * muOf(1)) / (300 * 4))],
+        ['escape with nothing left over', {...flyby, excessSpeed: 0}, 300, 0],
+    ];
+    for (const [name, orbit, dist, want] of cases) {
+        await t.test(name, () => {
+            assert.ok(Math.abs(oberthGain(sun, orbit, dist) - want) < 1e-9);
+        });
+    }
 });

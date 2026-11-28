@@ -17,7 +17,8 @@ import {moveKnob, placeStick, resetStick} from './ui/touch.js';
 
 const STICK_TRAVEL = 44;
 const UI_SELECTORS = [
-    '#top-left-controls',
+    '#controls',
+    '#master',
     '#pause-overlay',
     '#loader-screen',
     '#mobile-actions',
@@ -242,6 +243,9 @@ function bindButtons(doc, input, app, focusGame) {
     for (const [id, action] of /** @type {const} */ ([
         ['swp-btn', 'swap'],
         ['bmb-btn', 'bomb'],
+        ['rad-btn', 'radiators'],
+        ['sns-btn', 'sensors'],
+        ['master', 'ack'],
     ])) {
         const button = byId(doc, id);
         const press = (/** @type {Event} */ e) => {

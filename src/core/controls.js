@@ -28,6 +28,9 @@ const BINDINGS = [
     ['weapon1', ['1'], ['Digit1', 'Numpad1']],
     ['weapon2', ['2'], ['Digit2', 'Numpad2']],
     ['bomb', ['f', 'e', 'b'], ['KeyF', 'KeyE', 'KeyB']],
+    ['radiators', ['r'], ['KeyR']],
+    ['sensors', ['t'], ['KeyT']],
+    ['ack', ['c'], ['KeyC']],
     ['pause', ['p', 'escape'], ['KeyP', 'Escape']],
     ['mute', ['m'], ['KeyM']],
 ];
@@ -122,5 +125,8 @@ export function readControls(input, nowMs) {
         weapon1: on('weapon1'),
         weapon2: on('weapon2'),
         bomb: on('bomb'),
+        radiators: input.pressed.has('radiators'),
+        sensors: input.pressed.has('sensors'),
+        ack: input.pressed.has('ack'),
     };
 }

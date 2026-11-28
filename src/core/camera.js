@@ -1,4 +1,4 @@
-// The camera: zoom for the screen size, following the player, and screen shake.
+// The camera: zoom for the screen size, following the player, screen shake and exposure.
 
 /**
  * @typedef {import('../types.js').Game} Game
@@ -10,6 +10,9 @@ const MIN_SCALE = 0.4;
 const LOOK_AHEAD = 14;
 const FOLLOW_RATE = 0.1;
 const SHAKE_DECAY = 0.5;
+/** How strongly a bright star in the scene stops the exposure down, and the faintest the background may get. */
+const GLARE = 40;
+const MIN_EXPOSURE = 0.05;
 
 /**
  * Zooms out on narrow screens so phones see more of the world, for example 0.5 at 640 pixels wide.
@@ -62,4 +65,22 @@ export function viewCenter(game) {
  */
 export function screenToWorld(game, sx, sy) {
     return {x: sx / game.view.scale + game.camera.x, y: sy / game.view.scale + game.camera.y};
+}
+
+/**
+ * How exposed the camera is for faint things such as background stars: 1 in the dark, falling as bright stars come
+ * close to the middle of the view, the way stars vanish from photographs taken in daylight. Each star counts by its
+ * apparent brightness, (T / 5772 K)^4 (R / d)^2.
+ * @param {Game} game
+ */
+export function skyExposure(game) {
+    const c = viewCenter(game);
+    let glare = 0;
+    for (const body of game.bodies) {
+        if (body.type === 'star' && body.heatRadius > 0) {
+            const d = Math.max(Math.hypot(body.x - c.x, body.y - c.y), body.radius);
+            glare += (body.temperature / 5772) ** 4 * (body.radius / d) ** 2;
+        }
+    }
+    return Math.max(MIN_EXPOSURE, 1 / (1 + GLARE * glare));
 }

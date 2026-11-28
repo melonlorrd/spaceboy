@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
 import {testGame} from '../testing.js';
-import {followPlayer, screenToWorld, updateShake, viewScale} from './camera.js';
+import {followPlayer, screenToWorld, skyExposure, updateShake, viewScale} from './camera.js';
 
 test('viewScale', async (t) => {
     const cases = [
@@ -56,4 +56,17 @@ test('shake decays to exactly zero and never goes negative', () => {
     assert.equal(game.shake, 0);
     updateShake(game, 1);
     assert.equal(Math.abs(game.shakeOffset.x) + Math.abs(game.shakeOffset.y), 0);
+});
+
+test('skyExposure dims the background as bright stars fill the view', () => {
+    const game = testGame();
+    const home = skyExposure(game);
+    assert.ok(home < 0.9 && home > 0.2, `${home}`);
+    game.bodies = [];
+    assert.equal(skyExposure(game), 1);
+    const close = testGame();
+    const sun = close.bodies.find((b) => b.name === 'SOL PRIME');
+    assert.ok(sun);
+    close.camera = {x: sun.x - 640, y: sun.y - 400};
+    assert.ok(skyExposure(close) < home);
 });

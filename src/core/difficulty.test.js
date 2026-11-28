@@ -5,6 +5,7 @@ import {DIFFICULTIES, difficultyForKey, parseDifficulty} from './difficulty.js';
 
 test('parseDifficulty', async (t) => {
     const cases = [
+        ['peaceful', 'peaceful', 'peaceful'],
         ['easy', 'easy', 'easy'],
         ['medium', 'medium', 'medium'],
         ['hard', 'hard', 'hard'],
@@ -26,6 +27,7 @@ test('parseDifficulty', async (t) => {
 
 test('difficultyForKey', async (t) => {
     const cases = [
+        ['0 is peaceful', '0', 'Digit0', 'peaceful'],
         ['1 is easy', '1', 'Digit1', 'easy'],
         ['shifted 1 on the 1 key is easy', '!', 'Digit1', 'easy'],
         ['3 is hard', '3', 'Digit3', 'hard'],
@@ -38,6 +40,22 @@ test('difficultyForKey', async (t) => {
             assert.equal(difficultyForKey(key, code), want);
         });
     }
+});
+
+test('peaceful has no enemies at all', () => {
+    const {peaceful} = DIFFICULTIES;
+    assert.equal(peaceful.hostile, false);
+    assert.equal(peaceful.maxEnemies, 0);
+    assert.equal(peaceful.initialEnemies, 0);
+    assert.equal(peaceful.enemyDamage, 0);
+});
+
+test('harder levels bring enemies that hit harder, aim better, notice sooner, with less repair', () => {
+    const {easy, medium, hard} = DIFFICULTIES;
+    assert.ok(easy.enemyDamage < medium.enemyDamage && medium.enemyDamage < hard.enemyDamage);
+    assert.ok(easy.enemyAimError > medium.enemyAimError && medium.enemyAimError > hard.enemyAimError);
+    assert.ok(easy.enemyAwareness < medium.enemyAwareness && medium.enemyAwareness < hard.enemyAwareness);
+    assert.ok(easy.hullRepair > medium.hullRepair && medium.hullRepair > hard.hullRepair);
 });
 
 test('harder levels bring more enemies sooner', () => {

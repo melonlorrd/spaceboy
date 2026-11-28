@@ -1,9 +1,9 @@
 // Where the ship is and what it is doing: location, orbit, engine margin, hull temperature, clocks and the coast path.
 
 import {advance, clocks, gravityAt, tidalGradient} from './gravity.js';
-import {hullTemperature} from './hazards.js';
 import {sectorOf} from './sectors.js';
-import {centerOf, MAX_ACCEL} from './ship.js';
+import {centerOf, engineLimit} from './ship.js';
+import {environmentKelvin, equilibriumKelvin, radiatingArea} from './thermal.js';
 import {mouthAt, TRANSITION_FACTOR} from './wormholes.js';
 
 /**
@@ -23,6 +23,10 @@ const INTERSTELLAR_PULL = 0.002;
 const PREDICTION_STEPS = 80;
 const PREDICTION_STEP = 3;
 const PLANET_VICINITY = 4;
+/** Within this fraction of periapsis distance the ship counts as at periapsis, for the Oberth hint. */
+const AT_PERIAPSIS = 0.08;
+/** Orbits rounder than this gain too little from a periapsis burn to mention. */
+const OBERTH_ECCENTRICITY = 0.15;
 
 /** Spectral classes by the lowest surface temperature in kelvin, hottest first. */
 const SPECTRAL_CLASSES = /** @type {const} */ ([
@@ -96,6 +100,7 @@ export function navigation(game) {
     const time = clocks(game, c.x, c.y, ship.vx, ship.vy);
     const place = locate(game, c, reference, pull);
     const prediction = ship.throat ? {path: [], end: /** @type {const} */ ('wormhole')} : coastPath(game, c, ship);
+    const orbit = reference && pull >= INTERSTELLAR_PULL ? orbitAround(reference, c, ship) : null;
     return {
         location: place.name,
         kind: place.kind,
@@ -104,9 +109,11 @@ export function navigation(game) {
         unit: blackHole ? 'rs' : 'AU',
         unitSize: blackHole ? blackHole.rs : AU,
         pull,
-        twr: pull > 0 ? MAX_ACCEL / pull : Infinity,
-        orbit: reference && pull >= INTERSTELLAR_PULL ? orbitAround(reference, c, ship) : null,
-        hullKelvin: hullTemperature(game, c.x, c.y),
+        twr: pull > 0 ? engineLimit(ship, false) / pull : Infinity,
+        orbit,
+        hullKelvin: ship.temp,
+        equilibriumKelvin: equilibriumKelvin(environmentKelvin(game, c.x, c.y), radiatingArea(ship)),
+        oberth: reference && orbit ? oberthGain(reference, orbit, Math.hypot(reference.x - c.x, reference.y - c.y)) : 0,
         tidalStress: tidalGradient(game, c.x, c.y).gradient * ship.w,
         clockRate: time.rate,
         blueshift: time.blueshift,
@@ -166,6 +173,31 @@ export function orbitAround(mass, c, v) {
         periapsisPoint,
         apoapsisPoint: null,
     };
+}
+
+/**
+ * The Oberth effect: a burn adds kinetic energy at the rate v per unit of delta-v, so it pays most where the ship is
+ * fastest. At periapsis of an eccentric orbit this is how many times more energy a burn gains than at the far end:
+ * (1 + e) / (1 - e) for a bound orbit, v_periapsis / v_infinity for an escape. 0 away from periapsis.
+ * @param {{mu: number}} mass
+ * @param {Conic} orbit
+ * @param {number} dist the ship's distance from the mass
+ */
+export function oberthGain(mass, orbit, dist) {
+    if (
+        orbit.eccentricity < OBERTH_ECCENTRICITY ||
+        orbit.periapsis <= 0 ||
+        Math.abs(dist - orbit.periapsis) > orbit.periapsis * AT_PERIAPSIS
+    ) {
+        return 0;
+    }
+    if (orbit.bound) {
+        return (1 + orbit.eccentricity) / Math.max(1e-6, 1 - orbit.eccentricity);
+    }
+    if (orbit.excessSpeed <= 0) {
+        return 0;
+    }
+    return Math.sqrt(1 + (2 * mass.mu) / (orbit.periapsis * orbit.excessSpeed ** 2));
 }
 
 /**

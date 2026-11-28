@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
 import {testGame} from '../testing.js';
+import {HULL_MELTING_K} from './sectors.js';
 import {createShip} from './ship.js';
-import {cycleWeapon, shoot, traceLaser} from './weapons.js';
+import {LASER_HEAT_LIMIT, LASER_HEAT_RESET} from './thermal.js';
+import {beamDamage, cycleWeapon, fireBeam, LASER_DPS, LASER_FOCUS, LASER_HEAT, shoot, traceLaser} from './weapons.js';
 
 test('cycleWeapon', async (t) => {
     const cases = [
@@ -24,10 +26,14 @@ test('cycleWeapon', async (t) => {
 
 test('shoot', async (t) => {
     const cases = [
-        ['pistol', 'pistol', {fireCooldown: 15, projectiles: 1, recoil: 2.2, after: 'pistol'}],
-        ['smg', 'smg', {fireCooldown: 5, projectiles: 1, recoil: 1.2, after: 'smg'}],
-        ['torpedo is single use', 'torpedo', {fireCooldown: 50, projectiles: 1, recoil: 4.8, after: 'pistol'}],
-        ['charged laser', 'laser', {fireCooldown: 40, projectiles: 1, recoil: 3.2, after: 'laser'}],
+        ['pistol', 'pistol', {fireCooldown: 15, projectiles: 1, recoil: 2.2, after: 'pistol', heat: 12}],
+        ['smg', 'smg', {fireCooldown: 5, projectiles: 1, recoil: 1.2, after: 'smg', heat: 5}],
+        ['torpedo is single use', 'torpedo', {fireCooldown: 50, projectiles: 1, recoil: 4.8, after: 'pistol', heat: 20}],
+        [
+            'laser has no recoil and hums every 20 frames',
+            'laser',
+            {fireCooldown: 20, projectiles: 1, recoil: 0, after: 'laser', heat: LASER_HEAT},
+        ],
     ];
     for (const [name, weapon, want] of cases) {
         await t.test(name, () => {
@@ -36,8 +42,10 @@ test('shoot', async (t) => {
             const ship = game.ships[0];
             ship.weapons = [weapon, null];
             ship.aimAngle = 0;
+            const before = ship.temp;
             shoot(game, ship);
             assert.equal(ship.fireCooldown, want.fireCooldown);
+            assert.ok(Math.abs(ship.temp - before - want.heat) < 1e-9, 'waste heat');
             assert.equal(game.projectiles.length, want.projectiles);
             assert.ok(Math.abs(ship.vx + want.recoil) < 1e-9, 'recoil pushes away from the aim');
             assert.equal(ship.weapons[0], want.after);
@@ -46,16 +54,37 @@ test('shoot', async (t) => {
     }
 });
 
-test('an uncharged player laser only clicks', () => {
-    const game = testGame();
-    const ship = game.ships[0];
-    ship.weapons = ['laser', null];
-    ship.fuel = 99;
-    shoot(game, ship);
-    assert.equal(game.projectiles.length, 0);
-    assert.equal(ship.fireCooldown, 0);
-    assert.equal(ship.fuel, 99);
-    assert.equal(game.sounds.length, 1);
+test('an overheated laser shuts off and stays off until the hull has cooled well back', async (t) => {
+    const cases = [
+        ['cool hull fires', 1200, false, true],
+        ['at the limit it locks', HULL_MELTING_K * LASER_HEAT_LIMIT, false, false],
+        ['locked and still hot', HULL_MELTING_K * 0.9, true, false],
+        ['locked but cooled to the reset', HULL_MELTING_K * LASER_HEAT_RESET, true, true],
+    ];
+    for (const [name, temp, locked, fires] of cases) {
+        await t.test(name, () => {
+            const game = testGame();
+            const ship = Object.assign(game.ships[0], {weapons: ['laser', null], temp, laserLocked: locked});
+            fireBeam(game, ship, 1);
+            assert.equal(game.projectiles.length > 0, fires);
+            assert.equal(ship.laserLocked, !fires);
+        });
+    }
+});
+
+test('beamDamage is full inside the focal range and falls as the spot spreads', async (t) => {
+    const cases = [
+        ['at the muzzle', 0, LASER_DPS],
+        ['inside focus', LASER_FOCUS / 2, LASER_DPS],
+        ['at focus', LASER_FOCUS, LASER_DPS],
+        ['twice focus is a quarter', LASER_FOCUS * 2, LASER_DPS / 4],
+        ['three times focus is a ninth', LASER_FOCUS * 3, LASER_DPS / 9],
+    ];
+    for (const [name, dist, want] of cases) {
+        await t.test(name, () => {
+            assert.ok(Math.abs(beamDamage(dist) - want) < 1e-9);
+        });
+    }
 });
 
 test('a laser goes straight through empty space for its full length', () => {
@@ -80,7 +109,7 @@ test('a laser bends towards a black hole and stops at an asteroid', () => {
     assert.ok(stopped[stopped.length - 1].x < 300 && stopped.length < 40);
 });
 
-test('a laser hits every enemy in its path once', () => {
+test('a laser burns every enemy in its path, and has to dwell to kill', () => {
     const game = testGame();
     Object.assign(game, {bodies: [], blackHoles: [], wormholes: [], asteroids: []});
     const player = game.ships[0];
@@ -93,7 +122,14 @@ test('a laser hits every enemy in its path once', () => {
         createShip(c.x + 300, c.y - 19, false),
         createShip(c.x + 300, c.y + 200, false),
     ];
-    shoot(game, player);
+    fireBeam(game, player, 1);
+    assert.ok(
+        game.ships.every((s) => s.hp > 0),
+        'one frame is not enough',
+    );
+    for (let i = 0; i < 24; i++) {
+        fireBeam(game, player, 1);
+    }
     assert.deepEqual(
         game.ships.map((s) => s.hp <= 0),
         [false, true, true, false],

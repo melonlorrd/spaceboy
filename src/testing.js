@@ -52,6 +52,9 @@ export function idleControls(overrides = {}) {
         weapon1: false,
         weapon2: false,
         bomb: false,
+        radiators: false,
+        sensors: false,
+        ack: false,
         ...overrides,
     };
 }
@@ -83,6 +86,10 @@ export function recordingContext() {
             }
             return (/** @type {unknown[]} */ ...args) => {
                 record(String(prop), args);
+                if (prop === 'createImageData') {
+                    const [width, height] = /** @type {[number, number]} */ (args);
+                    return {width, height, data: new Uint8ClampedArray(width * height * 4)};
+                }
                 return String(prop).startsWith('create') ? gradient : undefined;
             };
         },
@@ -93,6 +100,18 @@ export function recordingContext() {
         },
     });
     return {ctx: /** @type {CanvasRenderingContext2D} */ (/** @type {unknown} */ (ctx)), calls, badNumbers};
+}
+
+/**
+ * A stand-in for an offscreen canvas and its context, for the sprite cache: the canvas has a size and the context
+ * records like recordingContext.
+ * @param {number} width
+ * @param {number} height
+ * @returns {{canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D}}
+ */
+export function fakeSurface(width, height) {
+    const canvas = /** @type {HTMLCanvasElement} */ (/** @type {unknown} */ ({width, height}));
+    return {canvas, ctx: recordingContext().ctx};
 }
 
 /**

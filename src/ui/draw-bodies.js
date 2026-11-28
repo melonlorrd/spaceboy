@@ -1,12 +1,17 @@
-// Drawing stars, planets, wormholes and black holes, with surface detail seeded from each object's name.
+// Drawing stars, planets, wormholes and black holes. Star and planet surfaces are worked out per pixel in core from
+// noise seeded by each object's name, baked into sprites, and only redrawn when they turn or the light moves.
 
 import {blackbodyColor} from '../core/blackbody.js';
+import {ATMOSPHERE_REACH, planetSurface, renderPlanet, renderRings, renderStar} from '../core/surfaces.js';
 import {TRANSITION_FACTOR} from '../core/wormholes.js';
+import {paintPixels, snapLights} from './sprites.js';
 
 /**
  * @typedef {import('../types.js').Body} Body
  * @typedef {import('../types.js').Wormhole} Wormhole
  * @typedef {import('../types.js').BlackHole} BlackHole
+ * @typedef {import('../types.js').Light} Light
+ * @typedef {import('./sprites.js').Sprites} Sprites
  * @typedef {() => number} Random
  */
 
@@ -16,25 +21,56 @@ const HEAT_HAZE_ALPHA = 0.35;
 const PULSAR_BEAM_LENGTH = 1400;
 /** Matches the half-width of the beam that does damage in core/hazards.js. */
 const PULSAR_BEAM_HALF_ANGLE = 0.12;
-const RING_ASPECT = 0.38;
 const EMBEDDING_RINGS = 6;
-const GRANULES = 90;
 const STREAMERS = 9;
 const DISK_OPACITY = 0.75;
+/** Planet sprites are redrawn when the planet turns by a texel or its light moves by this many radians. */
+const ROTATION_STEP = (Math.PI * 2) / 256;
+const LIGHT_STEP = 0.02;
+/** The longest a star's photosphere sprite gets; bigger stars are drawn scaled up. */
+const MAX_STAR_SPRITE = 160;
 
 /**
  * @param {CanvasRenderingContext2D} ctx
  * @param {Body} body
- * @param {number} light direction towards the light source, in radians
+ * @param {Light} light starlight falling on the body; stars ignore it
+ * @param {Sprites} sprites
  */
-export function drawBody(ctx, body, light) {
+export function drawBody(ctx, body, light, sprites) {
     ctx.save();
     if (body.type === 'star') {
-        drawStar(ctx, body);
+        drawStar(ctx, body, sprites);
     } else {
-        drawPlanet(ctx, body, light);
+        drawPlanet(ctx, body, light, sprites);
     }
     ctx.restore();
+}
+
+/**
+ * The bright parts of bodies for the bloom pass: star discs and remnant points.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {Body} body
+ */
+export function drawBodyGlow(ctx, body) {
+    if (body.type !== 'star') {
+        return;
+    }
+    const compact = body.subtype === 'white_dwarf' || body.subtype === 'pulsar';
+    ctx.fillStyle = blackbodyColor(Math.min(body.temperature, 30000), 0.9);
+    circle(ctx, body.x, body.y, body.radius * (compact ? 1.6 : 1.05));
+    ctx.fill();
+}
+
+/**
+ * The bright parts of a black hole for the bloom pass: its photon ring and the hot inner disk.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {BlackHole} bh
+ */
+export function drawBlackHoleGlow(ctx, bh) {
+    ctx.strokeStyle = blackbodyColor(bh.diskPeak, 0.8);
+    ctx.lineWidth = (bh.isco - bh.shadowRadius) * 0.8;
+    circle(ctx, bh.x, bh.y, (bh.isco + bh.shadowRadius) / 2);
+    ctx.stroke();
 }
 
 /**
@@ -67,13 +103,10 @@ export function drawWormhole(ctx, wh) {
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.shadowColor = '#bfdbfe';
-    ctx.shadowBlur = 14;
-    ctx.strokeStyle = 'rgba(147, 197, 253, 0.55)';
+    ctx.strokeStyle = 'rgba(147, 197, 253, 0.45)';
     ctx.lineWidth = 4;
     circle(ctx, wh.x, wh.y, r0 + 1.5);
     ctx.stroke();
-    ctx.shadowBlur = 4;
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.4;
     circle(ctx, wh.x, wh.y, r0);
@@ -145,13 +178,10 @@ export function drawBlackHole(ctx, bh) {
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.shadowColor = blackbodyColor(bh.diskPeak);
-    ctx.shadowBlur = 12;
     ctx.strokeStyle = blackbodyColor(bh.diskPeak, 0.95);
     ctx.lineWidth = 1.6;
     circle(ctx, x, y, bh.shadowRadius + 0.6);
     ctx.stroke();
-    ctx.shadowBlur = 0;
     ctx.strokeStyle = blackbodyColor(bh.diskPeak, 0.45);
     ctx.lineWidth = 0.6;
     circle(ctx, x, y, bh.shadowRadius * 0.975);
@@ -162,12 +192,14 @@ export function drawBlackHole(ctx, bh) {
 }
 
 /**
- * A star: heat haze, corona and streamers, a limb-darkened photosphere with granulation and prominences. Compact
- * remnants are a hard point of light with diffraction spikes instead.
+ * A star: heat haze, corona and streamers, and a photosphere overexposed to white at the centre with its colour at
+ * the limb, as a camera sees it. Compact remnants are a hard point of light. Every bright point carries the same
+ * four diffraction spikes from the camera's optics.
  * @param {CanvasRenderingContext2D} ctx
  * @param {Body} body
+ * @param {Sprites} sprites
  */
-function drawStar(ctx, body) {
+function drawStar(ctx, body, sprites) {
     const {x, y, radius: r} = body;
     const glow = (/** @type {number} */ alpha) => blackbodyColor(body.temperature, alpha);
     const compact = body.subtype === 'white_dwarf' || body.subtype === 'pulsar';
@@ -190,8 +222,8 @@ function drawStar(ctx, body) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     fillGlow(ctx, x, y, r * 0.8, r * (compact ? 6 : 3.4), [
-        [0, glow(0.55)],
-        [0.25, glow(0.16)],
+        [0, glow(0.5)],
+        [0.25, glow(0.14)],
         [1, TRANSPARENT],
     ]);
     if (!compact) {
@@ -199,22 +231,22 @@ function drawStar(ctx, body) {
     }
     ctx.restore();
 
-    const pulse = 1 + Math.sin(body.pulse) * 0.015;
-    const photosphere = ctx.createRadialGradient(x, y, 0, x, y, r * pulse);
-    photosphere.addColorStop(0, '#ffffff');
-    photosphere.addColorStop(0.5, glow(1));
-    photosphere.addColorStop(0.88, blackbodyColor(body.temperature * 0.85));
-    photosphere.addColorStop(1, blackbodyColor(body.temperature * 0.7));
-    ctx.fillStyle = photosphere;
-    circle(ctx, x, y, r * pulse);
-    ctx.fill();
-
     if (compact) {
-        drawSpikes(ctx, body, glow);
+        ctx.fillStyle = '#ffffff';
+        circle(ctx, x, y, r);
+        ctx.fill();
     } else {
-        drawGranulation(ctx, body, random);
+        const pulse = 1 + Math.sin(body.pulse) * 0.015;
+        const size = Math.min(MAX_STAR_SPRITE, Math.ceil(r * 2));
+        const disc = sprites.get(`star:${body.name}`, '', size, size, (s) => paintPixels(s, (pixels) => renderStar(pixels, body)));
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(body.pulse * 0.01);
+        ctx.drawImage(disc.canvas, -r * pulse, -r * pulse, r * 2 * pulse, r * 2 * pulse);
+        ctx.restore();
         drawProminences(ctx, body, random);
     }
+    drawSpikes(ctx, body, glow);
 }
 
 /**
@@ -251,40 +283,6 @@ function drawStreamers(ctx, body, random, glow) {
 }
 
 /**
- * Convection cells and a few cooler spots on the photosphere, turning with the star.
- * @param {CanvasRenderingContext2D} ctx
- * @param {Body} body
- * @param {Random} random
- */
-function drawGranulation(ctx, body, random) {
-    const {x, y, radius: r} = body;
-    ctx.save();
-    circle(ctx, x, y, r);
-    ctx.clip();
-    ctx.translate(x, y);
-    ctx.rotate(body.pulse * 0.01);
-    for (let i = 0; i < GRANULES; i++) {
-        const dist = Math.sqrt(random()) * r * 0.95;
-        const angle = random() * TAU;
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.05)' : 'rgba(90, 40, 0, 0.04)';
-        circle(ctx, Math.cos(angle) * dist, Math.sin(angle) * dist, r * (0.03 + random() * 0.04));
-        ctx.fill();
-    }
-    for (let i = 0; i < 2; i++) {
-        const dist = random() * r * 0.6;
-        const angle = random() * TAU;
-        const size = r * (0.025 + random() * 0.03);
-        ctx.fillStyle = 'rgba(70, 25, 5, 0.25)';
-        circle(ctx, Math.cos(angle) * dist, Math.sin(angle) * dist, size);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(40, 10, 0, 0.35)';
-        circle(ctx, Math.cos(angle) * dist, Math.sin(angle) * dist, size * 0.5);
-        ctx.fill();
-    }
-    ctx.restore();
-}
-
-/**
  * Loops of hot gas rising from the limb along magnetic field lines.
  * @param {CanvasRenderingContext2D} ctx
  * @param {Body} body
@@ -294,8 +292,7 @@ function drawProminences(ctx, body, random) {
     const {x, y, radius: r} = body;
     ctx.save();
     ctx.lineCap = 'round';
-    ctx.shadowColor = blackbodyColor(body.temperature * 0.6, 0.8);
-    ctx.shadowBlur = 4;
+    ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 3; i++) {
         const angle = random() * TAU + body.pulse * 0.01;
         const foot = 0.1 + random() * 0.1;
@@ -316,22 +313,25 @@ function drawProminences(ctx, body, random) {
 }
 
 /**
- * The four-pointed glare a bright point source leaves in a camera.
+ * The four-pointed glare a bright point leaves in a camera, the same angle on every star. Compact remnants are
+ * points, so their spikes are long against their size; big stars spread their light and their spikes are faint.
  * @param {CanvasRenderingContext2D} ctx
  * @param {Body} body
  * @param {(alpha: number) => string} glow
  */
 function drawSpikes(ctx, body, glow) {
     const {x, y, radius: r} = body;
+    const compact = body.subtype === 'white_dwarf' || body.subtype === 'pulsar';
+    const reach = compact ? r * 7 : r * 3.2;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = compact ? 1.2 : 1.6;
     for (let i = 0; i < 4; i++) {
         const angle = Math.PI / 4 + (i * Math.PI) / 2;
-        const endX = x + Math.cos(angle) * r * 7;
-        const endY = y + Math.sin(angle) * r * 7;
+        const endX = x + Math.cos(angle) * reach;
+        const endY = y + Math.sin(angle) * reach;
         const grad = ctx.createLinearGradient(x, y, endX, endY);
-        grad.addColorStop(0, glow(0.9));
+        grad.addColorStop(0, glow(compact ? 0.9 : 0.35));
         grad.addColorStop(1, TRANSPARENT);
         ctx.strokeStyle = grad;
         ctx.beginPath();
@@ -401,330 +401,47 @@ function drawMagnetosphere(ctx, body) {
 }
 
 /**
- * A planet lit from the direction of its star, with a surface for its kind, an atmosphere and rings.
+ * A planet as a lit sphere, worked out per pixel in core and redrawn only when it turns by a texel or its light
+ * moves, with its rings in front and behind.
  * @param {CanvasRenderingContext2D} ctx
  * @param {Body} body
- * @param {number} light
+ * @param {Light} light
+ * @param {Sprites} sprites
  */
-function drawPlanet(ctx, body, light) {
-    const {x, y, radius: r} = body;
-    const random = visualRandom(body.name);
-    const hasRings = body.ringOuter > 0;
-    if (hasRings) {
-        drawRings(ctx, body, Math.PI, TAU);
+function drawPlanet(ctx, body, light, sprites) {
+    const surface = sprites.remember(`surface:${body.name}`, () => planetSurface(body));
+    const turn = Math.round(body.rotation / ROTATION_STEP);
+    const lit = snapLights(light.sources, LIGHT_STEP, 0);
+    const brightest = lit.lights[0] ?? {angle: light.angle, intensity: 0, kelvin: 5772};
+    const ringed = body.ringOuter > 0;
+    const ringSize = Math.ceil(body.ringOuter) * 2;
+    const ringKey = lit.key;
+    const ringOptions = {light: brightest.angle, intensity: light.intensity};
+    if (ringed) {
+        const back = sprites.get(`rings-back:${body.name}`, ringKey, ringSize, ringSize, (s) =>
+            paintPixels(s, (pixels) => renderRings(pixels, blank(ringSize), body, ringOptions)),
+        );
+        ctx.drawImage(back.canvas, body.x - ringSize / 2, body.y - ringSize / 2);
     }
-
-    ctx.save();
-    circle(ctx, x, y, r);
-    ctx.clip();
-    ctx.fillStyle = body.color;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
-    ctx.save();
-    ctx.translate(x, y);
-    if (body.subtype === 'gas_giant') {
-        drawGasGiant(ctx, body, random);
-    } else if (body.subtype === 'terrestrial') {
-        drawTerrestrial(ctx, body, random);
-    } else if (body.subtype === 'ice') {
-        drawIce(ctx, body, random);
-    } else {
-        drawLava(ctx, body, random);
-    }
-    ctx.restore();
-    shadeSphere(ctx, x, y, r, light);
-    ctx.restore();
-
-    drawAtmosphere(ctx, body, light);
-    if (hasRings) {
-        drawRings(ctx, body, 0, Math.PI);
+    const size = Math.ceil(body.radius * ATMOSPHERE_REACH) * 2;
+    const disc = sprites.get(`planet:${body.name}`, `${turn}:${ringKey}`, size, size, (s) =>
+        paintPixels(s, (pixels) => renderPlanet(pixels, surface, body, {rotation: turn * ROTATION_STEP, lights: lit.lights})),
+    );
+    ctx.drawImage(disc.canvas, body.x - size / 2, body.y - size / 2);
+    if (ringed) {
+        const front = sprites.get(`rings-front:${body.name}`, ringKey, ringSize, ringSize, (s) =>
+            paintPixels(s, (pixels) => renderRings(blank(ringSize), pixels, body, ringOptions)),
+        );
+        ctx.drawImage(front.canvas, body.x - ringSize / 2, body.y - ringSize / 2);
     }
 }
 
 /**
- * Oceans, continents, a polar cap in the middle (we look down the spin axis) and clouds that turn a little faster.
- * @param {CanvasRenderingContext2D} ctx
- * @param {Body} body
- * @param {Random} random
+ * A throwaway pixel buffer for the half of the rings not being drawn.
+ * @param {number} size
  */
-function drawTerrestrial(ctx, body, random) {
-    const r = body.radius;
-    const ocean = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
-    ocean.addColorStop(0, body.color);
-    ocean.addColorStop(1, '#0c2d48');
-    ctx.fillStyle = ocean;
-    ctx.fillRect(-r, -r, r * 2, r * 2);
-
-    ctx.rotate(body.rotation);
-    for (let i = 0; i < 4; i++) {
-        const dist = r * (0.3 + random() * 0.5);
-        const angle = random() * TAU;
-        const size = r * (0.25 + random() * 0.25);
-        const cx = Math.cos(angle) * dist;
-        const cy = Math.sin(angle) * dist;
-        ctx.fillStyle = 'rgba(125, 211, 252, 0.3)';
-        blob(ctx, cx, cy, size * 1.25, random);
-        ctx.fill();
-        ctx.fillStyle = body.landColor ?? '#16a34a';
-        blob(ctx, cx, cy, size, random);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(20, 83, 45, 0.55)';
-        blob(ctx, cx, cy, size * 0.55, random);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(180, 140, 70, 0.45)';
-        blob(ctx, cx + size * 0.3, cy - size * 0.2, size * 0.3, random);
-        ctx.fill();
-    }
-    ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
-    blob(ctx, 0, 0, r * 0.2, random);
-    ctx.fill();
-
-    ctx.rotate(body.rotation * 0.6);
-    ctx.fillStyle = body.cloudColor ?? 'rgba(255, 255, 255, 0.5)';
-    for (let i = 0; i < 6; i++) {
-        const dist = r * (0.35 + random() * 0.55);
-        const start = random() * TAU;
-        for (let puff = 0; puff < 4; puff++) {
-            const angle = start + puff * 0.22;
-            ctx.globalAlpha = 0.55 - puff * 0.1;
-            blob(ctx, Math.cos(angle) * dist, Math.sin(angle) * dist, r * (0.12 - puff * 0.018), random);
-            ctx.fill();
-        }
-    }
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = body.cloudColor ?? 'rgba(255, 255, 255, 0.5)';
-    ctx.lineCap = 'round';
-    ctx.lineWidth = r * 0.04;
-    ctx.beginPath();
-    const eye = {x: r * 0.45, y: -r * 0.2};
-    for (let t = 0; t < 14; t++) {
-        const a = t * 0.55;
-        ctx.lineTo(eye.x + Math.cos(a) * t * r * 0.012, eye.y + Math.sin(a) * t * r * 0.012);
-    }
-    ctx.stroke();
-}
-
-/**
- * Banded clouds along the ring plane that drift at different speeds, with a long-lived storm.
- * @param {CanvasRenderingContext2D} ctx
- * @param {Body} body
- * @param {Random} random
- */
-function drawGasGiant(ctx, body, random) {
-    const r = body.radius;
-    ctx.rotate(body.tilt);
-    const bands = 11;
-    const height = (r * 2) / bands;
-    for (let i = 0; i < bands; i++) {
-        const top = -r + i * height;
-        const speed = 2 + (i % 3) * 1.5;
-        ctx.fillStyle = i % 2 === 0 ? (body.bandColor ?? '#b45309') : 'rgba(255, 237, 213, 0.28)';
-        ctx.globalAlpha = 0.55 + random() * 0.45;
-        ctx.beginPath();
-        for (let step = 0; step <= 12; step++) {
-            const px = -r + (step / 12) * r * 2;
-            ctx.lineTo(px, top + Math.sin(px * 0.09 + body.rotation * speed + i) * height * 0.2);
-        }
-        for (let step = 12; step >= 0; step--) {
-            const px = -r + (step / 12) * r * 2;
-            ctx.lineTo(px, top + height + Math.sin(px * 0.11 + body.rotation * speed * 1.3 + i * 2) * height * 0.2);
-        }
-        ctx.closePath();
-        ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-
-    const span = r * 2.6;
-    const stormX = ((((random() * span + body.rotation * r * 6) % span) + span) % span) - span / 2;
-    const stormY = r * 0.32;
-    ctx.fillStyle = 'rgba(185, 28, 28, 0.7)';
-    ctx.beginPath();
-    ctx.ellipse(stormX, stormY, r * 0.2, r * 0.1, 0, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(254, 202, 202, 0.35)';
-    ctx.beginPath();
-    ctx.ellipse(stormX, stormY, r * 0.11, r * 0.05, 0, 0, TAU);
-    ctx.fill();
-}
-
-/**
- * A frozen crust with frost fields and long dark fractures.
- * @param {CanvasRenderingContext2D} ctx
- * @param {Body} body
- * @param {Random} random
- */
-function drawIce(ctx, body, random) {
-    const r = body.radius;
-    ctx.rotate(body.rotation);
-    for (let i = 0; i < 6; i++) {
-        ctx.fillStyle = 'rgba(240, 249, 255, 0.35)';
-        blob(ctx, (random() - 0.5) * r * 1.6, (random() - 0.5) * r * 1.6, r * (0.15 + random() * 0.3), random);
-        ctx.fill();
-    }
-    ctx.strokeStyle = 'rgba(14, 116, 144, 0.6)';
-    ctx.lineWidth = 1.2;
-    for (let i = 0; i < 8; i++) {
-        let px = (random() - 0.5) * r * 1.8;
-        let py = (random() - 0.5) * r * 1.8;
-        let heading = random() * TAU;
-        ctx.beginPath();
-        ctx.moveTo(px, py);
-        for (let step = 0; step < 6; step++) {
-            heading += (random() - 0.5) * 0.9;
-            px += Math.cos(heading) * r * 0.18;
-            py += Math.sin(heading) * r * 0.18;
-            ctx.lineTo(px, py);
-        }
-        ctx.stroke();
-    }
-}
-
-/**
- * Dark basalt crust split by glowing fissures and lava lakes.
- * @param {CanvasRenderingContext2D} ctx
- * @param {Body} body
- * @param {Random} random
- */
-function drawLava(ctx, body, random) {
-    const r = body.radius;
-    ctx.rotate(body.rotation);
-    ctx.fillStyle = 'rgba(28, 25, 23, 0.82)';
-    ctx.fillRect(-r, -r, r * 2, r * 2);
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 4; i++) {
-        const px = (random() - 0.5) * r * 1.4;
-        const py = (random() - 0.5) * r * 1.4;
-        const size = r * (0.12 + random() * 0.15);
-        const pool = ctx.createRadialGradient(px, py, 0, px, py, size);
-        pool.addColorStop(0, 'rgba(254, 215, 170, 0.9)');
-        pool.addColorStop(0.5, 'rgba(249, 115, 22, 0.6)');
-        pool.addColorStop(1, 'rgba(194, 65, 12, 0)');
-        ctx.fillStyle = pool;
-        circle(ctx, px, py, size);
-        ctx.fill();
-    }
-    ctx.lineCap = 'round';
-    ctx.shadowColor = '#fb923c';
-    ctx.shadowBlur = 6;
-    for (let i = 0; i < 9; i++) {
-        let px = (random() - 0.5) * r * 1.8;
-        let py = (random() - 0.5) * r * 1.8;
-        let heading = random() * TAU;
-        const points = [{x: px, y: py}];
-        for (let step = 0; step < 5; step++) {
-            heading += (random() - 0.5) * 1.2;
-            px += Math.cos(heading) * r * 0.2;
-            py += Math.sin(heading) * r * 0.2;
-            points.push({x: px, y: py});
-        }
-        for (const [color, width] of /** @type {const} */ ([
-            ['rgba(249, 115, 22, 0.85)', 2.2],
-            ['rgba(254, 240, 138, 0.9)', 0.8],
-        ])) {
-            ctx.strokeStyle = color;
-            ctx.lineWidth = width;
-            ctx.beginPath();
-            for (const point of points) {
-                ctx.lineTo(point.x, point.y);
-            }
-            ctx.stroke();
-        }
-    }
-    ctx.restore();
-}
-
-/**
- * Day and night sides split by a soft terminator facing the light, a highlight and darkening towards the limb.
- * @param {CanvasRenderingContext2D} ctx
- * @param {number} x
- * @param {number} y
- * @param {number} r
- * @param {number} light
- */
-function shadeSphere(ctx, x, y, r, light) {
-    const lx = Math.cos(light);
-    const ly = Math.sin(light);
-    const night = ctx.createLinearGradient(x + lx * r, y + ly * r, x - lx * r, y - ly * r);
-    night.addColorStop(0, TRANSPARENT);
-    night.addColorStop(0.4, 'rgba(2, 4, 12, 0.05)');
-    night.addColorStop(0.56, 'rgba(2, 4, 12, 0.8)');
-    night.addColorStop(1, 'rgba(2, 4, 12, 0.96)');
-    ctx.fillStyle = night;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
-
-    const sheen = ctx.createRadialGradient(x + lx * r * 0.4, y + ly * r * 0.4, 0, x, y, r * 1.05);
-    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.2)');
-    sheen.addColorStop(0.45, 'rgba(255, 255, 255, 0)');
-    sheen.addColorStop(0.85, 'rgba(0, 0, 0, 0.12)');
-    sheen.addColorStop(1, 'rgba(0, 0, 0, 0.4)');
-    ctx.fillStyle = sheen;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
-}
-
-/**
- * A thin haze around the planet, brightest as a crescent on the day side.
- * @param {CanvasRenderingContext2D} ctx
- * @param {Body} body
- * @param {number} light
- */
-function drawAtmosphere(ctx, body, light) {
-    if (!body.atmosphereColor) {
-        return;
-    }
-    const {x, y, radius: r} = body;
-    const haze = ctx.createRadialGradient(x, y, r * 0.95, x, y, r * 1.14);
-    haze.addColorStop(0, body.atmosphereColor);
-    haze.addColorStop(1, TRANSPARENT);
-    ctx.fillStyle = haze;
-    ctx.beginPath();
-    ctx.arc(x, y, r * 1.14, 0, TAU);
-    ctx.arc(x, y, r * 0.95, 0, TAU, true);
-    ctx.fill();
-    ctx.save();
-    ctx.strokeStyle = body.atmosphereColor;
-    ctx.lineWidth = 2;
-    ctx.lineCap = 'round';
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.beginPath();
-    ctx.arc(x, y, r + 1, light - 1.3, light + 1.3);
-    ctx.stroke();
-    ctx.restore();
-}
-
-/**
- * Half of a tilted ring system, seen in perspective: the back half goes before the planet and the front half after.
- * Several ringlets with a gap between them, like Saturn's Cassini division.
- * @param {CanvasRenderingContext2D} ctx
- * @param {Body} body
- * @param {number} from
- * @param {number} to
- */
-function drawRings(ctx, body, from, to) {
-    const width = body.ringOuter - body.ringInner;
-    ctx.save();
-    ctx.translate(body.x, body.y);
-    ctx.rotate(body.tilt);
-    ctx.scale(1, RING_ASPECT);
-    ctx.strokeStyle = body.ringColor ?? TRANSPARENT;
-    for (const [inner, outer, alpha] of /** @type {const} */ ([
-        [0, 0.16, 0.35],
-        [0.18, 0.55, 0.85],
-        [0.62, 0.92, 0.7],
-        [0.94, 1, 0.35],
-    ])) {
-        ctx.globalAlpha = alpha;
-        ctx.lineWidth = (outer - inner) * width;
-        ctx.beginPath();
-        ctx.arc(0, 0, body.ringInner + ((inner + outer) / 2) * width, from, to);
-        ctx.stroke();
-    }
-    ctx.globalAlpha = 0.25;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.arc(0, 0, body.ringInner + width * 0.4, from, to);
-    ctx.stroke();
-    ctx.restore();
+function blank(size) {
+    return {width: size, height: size, data: new Uint8ClampedArray(size * size * 4)};
 }
 
 /**
@@ -765,31 +482,6 @@ function drawThroat(ctx, wh) {
         ctx.fill();
     }
     ctx.restore();
-}
-
-/**
- * An irregular rounded blob around (cx, cy).
- * @param {CanvasRenderingContext2D} ctx
- * @param {number} cx
- * @param {number} cy
- * @param {number} size
- * @param {Random} random
- */
-function blob(ctx, cx, cy, size, random) {
-    const points = [];
-    for (let i = 0; i < 10; i++) {
-        const angle = (i / 10) * TAU;
-        const reach = size * (0.65 + random() * 0.5);
-        points.push({x: cx + Math.cos(angle) * reach, y: cy + Math.sin(angle) * reach});
-    }
-    ctx.beginPath();
-    const last = points[points.length - 1];
-    ctx.moveTo((last.x + points[0].x) / 2, (last.y + points[0].y) / 2);
-    for (let i = 0; i < points.length; i++) {
-        const next = points[(i + 1) % points.length];
-        ctx.quadraticCurveTo(points[i].x, points[i].y, (points[i].x + next.x) / 2, (points[i].y + next.y) / 2);
-    }
-    ctx.closePath();
 }
 
 /**

@@ -2,6 +2,7 @@
 
 import {randomCrateKind, spawnCrate} from './crates.js';
 import {centerOf, createShip} from './ship.js';
+import {environmentKelvin} from './thermal.js';
 
 /**
  * @typedef {import('../types.js').Game} Game
@@ -16,6 +17,8 @@ const KILLS_PER_EXTRA_ENEMY = 12;
 const MAX_ENEMIES = 16;
 const CRATE_INTERVAL_MS = 5000;
 const MAX_CRATES = 5;
+/** Share of assaults that carry a torpedo in their second slot. */
+const ASSAULT_TORPEDO_CHANCE = 0.4;
 
 /** @type {AiClass[]} */
 const OPENING_CLASSES = ['grunt', 'grunt', 'assault', 'sniper'];
@@ -55,7 +58,7 @@ export function spawnOpeningWave(game) {
     const count = Math.min(game.difficulty.initialEnemies, game.difficulty.maxEnemies);
     for (let i = 0; i < count; i++) {
         const at = ringPoint(game.rng, player.x, player.y);
-        game.ships.push(createShip(at.x, at.y, false, choose(game.rng, OPENING_CLASSES)));
+        game.ships.push(enemy(game, at.x, at.y, choose(game.rng, OPENING_CLASSES)));
     }
 }
 
@@ -74,7 +77,7 @@ export function updateSpawning(game, deltaMs) {
     if (game.spawnTimerMs >= game.difficulty.spawnIntervalMs && active < enemyCap(game.difficulty.maxEnemies, game.kills)) {
         game.spawnTimerMs = 0;
         const at = ringPoint(game.rng, c.x, c.y);
-        game.ships.push(createShip(at.x, at.y, false, choose(game.rng, enemyClassesFor(game.kills))));
+        game.ships.push(enemy(game, at.x, at.y, choose(game.rng, enemyClassesFor(game.kills))));
     }
 
     game.crateTimerMs += deltaMs;
@@ -85,6 +88,22 @@ export function updateSpawning(game, deltaMs) {
             spawnCrate(game, at.x, at.y, randomCrateKind(game.rng));
         }
     }
+}
+
+/**
+ * An enemy arriving at (x, y), already at the temperature of its surroundings.
+ * @param {Game} game
+ * @param {number} x
+ * @param {number} y
+ * @param {AiClass} aiClass
+ */
+function enemy(game, x, y, aiClass) {
+    const ship = createShip(x, y, false, aiClass);
+    ship.temp = environmentKelvin(game, x + ship.w / 2, y + ship.h / 2);
+    if (aiClass === 'assault' && game.rng() < ASSAULT_TORPEDO_CHANCE) {
+        ship.weapons = ['pistol', 'torpedo'];
+    }
+    return ship;
 }
 
 /**

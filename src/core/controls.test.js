@@ -16,7 +16,10 @@ test('actionForKey', async (t) => {
         ['numpad 2 picks slot two', '2', 'Numpad2', 'weapon2'],
         ['escape pauses', 'Escape', 'Escape', 'pause'],
         ['b drops a bomb', 'b', 'KeyB', 'bomb'],
-        ['unbound key', 'r', 'KeyR', null],
+        ['r deploys or stows the radiators', 'r', 'KeyR', 'radiators'],
+        ['t switches between radar and passive sensors', 't', 'KeyT', 'sensors'],
+        ['c acknowledges alarms', 'c', 'KeyC', 'ack'],
+        ['unbound key', 'g', 'KeyG', null],
         ['empty event', '', '', null],
     ];
     for (const [name, key, code, want] of cases) {
