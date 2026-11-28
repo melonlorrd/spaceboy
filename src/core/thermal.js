@@ -1,7 +1,7 @@
 // Heat: the hull absorbs starlight and waste heat from weapons and the afterburner, and radiates it away as T^4.
 
 import {burst} from './effects.js';
-import {starlight} from './light.js';
+import {environmentKelvin} from './light.js';
 import {HULL_MELTING_K} from './sectors.js';
 import {centerOf, damageShip, isShielded} from './ship.js';
 
@@ -10,8 +10,6 @@ import {centerOf, damageShip, isShielded} from './ship.js';
  * @typedef {import('../types.js').Ship} Ship
  */
 
-/** The cosmic microwave background. */
-export const SPACE_KELVIN = 2.725;
 /** Hull points lost per frame when the hull radiates at twice the rate its melting point allows. */
 export const HEAT_DAMAGE = 0.13;
 /** Deployed radiators add this many times the hull's own radiating area. */
@@ -26,16 +24,7 @@ export const LASER_HEAT_RESET = 0.85;
 const RESPONSE = HULL_MELTING_K / 180;
 const SHIELD_FACTOR = 0.4;
 
-/**
- * The temperature a hull with no waste heat and no radiators settles at, where it radiates as much as it absorbs
- * from every unshadowed star and the 2.7 K cosmic background: T^4 = T_cmb^4 + sum(T_star^4 R^2 / 4 d^2).
- * @param {Game} game
- * @param {number} x
- * @param {number} y
- */
-export function environmentKelvin(game, x, y) {
-    return (SPACE_KELVIN ** 4 + starlight(game, x, y).flux) ** 0.25;
-}
+export {environmentKelvin, SPACE_KELVIN} from './light.js';
 
 /**
  * The ship's radiating area relative to its absorbing hull: 1 with the radiators stowed, up to 3 deployed.

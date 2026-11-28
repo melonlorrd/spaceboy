@@ -1,5 +1,6 @@
 // The sense of place: the distant galaxy, orbit lines and labels, the coast path, black hole radii and what the pilot sees and feels.
 
+import {WORLD_SCALE} from '../core/gravity.js';
 import {bodyLabel} from '../core/navigation.js';
 import {HULL_MELTING_K} from '../core/sectors.js';
 
@@ -18,10 +19,10 @@ const ORBIT_COLOR = 'rgba(148, 197, 255, 0.14)';
 const LABEL_COLOR = 'rgba(200, 225, 255, 0.6)';
 const CLASS_COLOR = 'rgba(125, 211, 252, 0.45)';
 const MARKER_COLOR = 'rgba(251, 191, 36, 0.7)';
-const LABEL_RANGE = 900;
+const LABEL_RANGE = 900 * WORLD_SCALE;
 /** The edges start to glow once the hull passes this fraction of its melting point. */
 const HEAT_GLOW_START = 0.8;
-const MARKER_RANGE = 3000;
+const MARKER_RANGE = 3000 * WORLD_SCALE;
 /** @type {Record<Nav['trajectoryEnd'], string>} */
 const PATH_COLORS = {
     coast: 'rgba(134, 239, 172, 0.55)',
@@ -191,6 +192,20 @@ export function drawNavigation(ctx, nav, ship) {
         ctx.fill();
     }
 
+    if (nav.flyby) {
+        const {point, name} = nav.flyby;
+        ctx.strokeStyle = 'rgba(159, 216, 192, 0.9)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, 6, 0, TAU);
+        ctx.moveTo(point.x - 9, point.y);
+        ctx.lineTo(point.x + 9, point.y);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(159, 216, 192, 0.9)';
+        ctx.font = `9px ${FONT}`;
+        ctx.textAlign = 'left';
+        ctx.fillText(`FLYBY ${name}`, point.x + 11, point.y - 6);
+    }
     if (nav.orbit) {
         apsis(ctx, nav.orbit.periapsisPoint, 'Pe', ship);
         if (nav.orbit.apoapsisPoint) {

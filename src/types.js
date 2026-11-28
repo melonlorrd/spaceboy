@@ -13,11 +13,12 @@
  *
  * How hard a game is. hostile is false for peaceful exploration with no enemies, and spectator makes the player a
  * ghost: no damage, no pull of gravity, free to fly through stars and black holes. Enemy hits on the player are scaled by
- * enemyDamage, their gunnery error by enemyAimError, and how far away they notice the player by enemyAwareness;
+ * enemyDamage, their gunnery error by enemyAimError, how often they pull the trigger by enemyFireRate, and how far away
+ * they notice the player by enemyAwareness;
  * hullRepair is the hull points per frame the player's damage control patches back.
  * @typedef {{
  *   hostile: boolean, spectator: boolean, maxEnemies: number, spawnIntervalMs: number, initialEnemies: number,
- *   enemyDamage: number, enemyAimError: number, enemyAwareness: number, hullRepair: number,
+ *   enemyDamage: number, enemyAimError: number, enemyFireRate: number, enemyAwareness: number, hullRepair: number,
  * }} Difficulty
  *
  * A dot of light: field stars, parallax stars and stars seen through a wormhole throat use it.
@@ -63,11 +64,12 @@
  *   throatRadius: number, rotation: number, throatStars: ThroatStar[],
  * }} Wormhole
  *
- * A black hole of mass solar masses with horizon rs = 2GM/c^2. spin is the signed dimensionless spin in (-1, 1).
+ * A black hole of mass solar masses with horizon rs = 2GM/c^2. spin is the signed dimensionless spin in (-1, 1). A black
+ * hole in a binary moves on orbit around the pair's centre of mass at velocity (vx, vy); a lone one has no orbit.
  * photonSphere is 1.5 rs, shadowRadius (3 sqrt 3 / 2) rs, isco 3 rs; diskPeak is the hottest disk temperature in kelvin
  * and diskProfile the disk's colour as gradient stops from isco (0) to diskOuter (1).
  * @typedef {{
- *   name: string, x: number, y: number, mass: number, mu: number, rs: number, spin: number,
+ *   name: string, x: number, y: number, vx: number, vy: number, orbit: Orbit | null, mass: number, mu: number, rs: number, spin: number,
  *   photonSphere: number, shadowRadius: number, isco: number, diskOuter: number, diskPeak: number, diskProfile: [number, string][],
  *   rotation: number, disk: DiskParcel[],
  * }} BlackHole
@@ -78,8 +80,12 @@
  * Asteroid composition: C is dark carbonaceous rock, S grey-brown silicate and M shiny metal, which pays more.
  * @typedef {'C' | 'S' | 'M'} AsteroidKind
  *
+ * An asteroid: temp is its surface temperature in kelvin, which melts and boils it near a star, and breakup how many
+ * frames it has spent inside a Roche limit, pulling apart.
+ *
  * @typedef {{
  *   id: string, kind: AsteroidKind, x: number, y: number, vx: number, vy: number, radius: number, angle: number, vRot: number,
+ *   temp: number, breakup: number,
  *   hp: number, maxHp: number, dead: boolean, vertices: Vec[], craters: {x: number, y: number, r: number}[],
  *   stretch: Stretch | null, throat: Throat | null,
  * }} Asteroid
@@ -100,7 +106,8 @@
  *
  * The player or an enemy mercenary. x and y are the top-left corner of a w by h box. fuel is reactor power for the
  * afterburner; temp is the hull temperature in kelvin; radiators says whether the radiator panels are deployed, and
- * laserLocked that the laser has overheated and waits for the hull to cool.
+ * laserLocked that the laser has overheated and waits for the hull to cool. holding is the flight computer's hold mode:
+ * with no input it holds position against gravity instead of letting the engines rest and the ship coast.
  * hitArcs are the directions recent hits came from, shown on the HUD ring.
  * @typedef {{
  *   isPlayer: boolean, aiClass: AiClass, x: number, y: number, w: number, h: number, vx: number, vy: number,
@@ -108,7 +115,7 @@
  *   weapons: [Weapon | null, Weapon | null], weaponIndex: number,
  *   speedMod: number, preferDist: number, aggroRange: number, color: string,
  *   aimAngle: number, thrusting: boolean, boosting: boolean, burn: Burn, engineHeat: number,
- *   temp: number, radiators: boolean, laserLocked: boolean, activeSensors: boolean, systems: Systems,
+ *   temp: number, radiators: boolean, holding: boolean, laserLocked: boolean, activeSensors: boolean, systems: Systems,
  *   beam: boolean, beamTimer: number, pdCooldown: number, hitArcs: {angle: number, life: number}[], track: TrackPoint[],
  *   deflector: boolean, deflectorTimer: number, flashTimer: number,
  *   fireCooldown: number, swapCooldown: number, bombCooldown: number,
@@ -182,7 +189,7 @@
  * }} Game
  *
  * @typedef {'up' | 'down' | 'left' | 'right' | 'aimUp' | 'aimDown' | 'aimLeft' | 'aimRight'
- *   | 'boost' | 'fire' | 'swap' | 'weapon1' | 'weapon2' | 'bomb' | 'radiators' | 'sensors' | 'ack' | 'pause' | 'mute'} Action
+ *   | 'boost' | 'fire' | 'swap' | 'weapon1' | 'weapon2' | 'bomb' | 'radiators' | 'sensors' | 'hold' | 'ack' | 'pause' | 'mute'} Action
  *
  * A virtual joystick: x and y are in [-1, 1].
  * @typedef {{x: number, y: number, active: boolean}} Stick
@@ -198,7 +205,7 @@
  * @typedef {{
  *   move: Vec, moveHeld: boolean, aimStick: Vec | null, aimKeys: Vec | null, aimPointer: Vec | null,
  *   fire: boolean, boost: boolean, swap: boolean, weapon1: boolean, weapon2: boolean, bomb: boolean,
- *   radiators: boolean, sensors: boolean, ack: boolean,
+ *   radiators: boolean, sensors: boolean, hold: boolean, ack: boolean,
  * }} Controls
  *
  * A Kepler orbit worked out from position and velocity: distances in px, period in frames, and for an escape the speed
@@ -217,7 +224,12 @@
  *   pull: number, twr: number, orbit: Conic | null, hullKelvin: number, equilibriumKelvin: number, oberth: number, tidalStress: number,
  *   clockRate: number, blueshift: number, shipTime: number, universeTime: number, blackHole: BlackHole | null,
  *   trajectory: Vec[], trajectoryEnd: 'coast' | 'horizon' | 'impact' | 'wormhole', trajectoryFrames: number,
+ *   flyby: Flyby | null,
  * }} Nav
+ *
+ * A gravity assist the coast path is set up for: the moving body it swings past, where and how close it passes
+ * (centre to centre), and how much faster (or, if negative, slower) the ship leaves than it arrived.
+ * @typedef {{name: string, point: Vec, distance: number, radius: number, gain: number}} Flyby
  *
  * A soft patch of the distant sky, placed by fractions of the screen along and across the galactic band.
  * @typedef {{along: number, across: number, size: number, color: string}} SkyCloud
@@ -247,9 +259,9 @@
  * @typedef {{
  *   hull: string, hullFraction: number, hullLevel: GaugeLevel, heat: string, heatFraction: number, heatTarget: number, heatLevel: GaugeLevel,
  *   deltaV: string, deltaVFraction: number, speed: string, weapons: string, bombs: string,
- *   radiators: string, sensors: string, systems: SystemCell[], status: string | null, score: string, highScore: string,
+ *   radiators: string, sensors: string, flight: string, systems: SystemCell[], status: string | null, score: string, highScore: string,
  *   location: string, kind: string, sector: string, range: string, twr: string | null, orbit: string | null,
- *   oberth: string | null, shipClock: string | null, universeClock: string | null, clockRate: string | null, navSummary: string,
+ *   oberth: string | null, flyby: string | null, shipClock: string | null, universeClock: string | null, clockRate: string | null, navSummary: string,
  *   contract: string | null, contractStatus: string | null,
  *   alarm: Alarm | null, alarmCount: string | null, acknowledged: boolean,
  *   target: {name: string, range: string, closing: string, closest: string, hull: number, hullLevel: GaugeLevel, signature: string} | null,

@@ -14,6 +14,8 @@ import {centerOf, damageShip, hitDamage} from './ship.js';
  */
 
 const BOMB_RADIUS = 120;
+/** A round's momentum is small next to a suited astronaut's: a hit nudges, it does not throw you off course. */
+const KNOCKBACK = 0.01;
 /** Kinetic damage scales with the impact speed squared, between these multiples of a shot's rated damage. */
 const MIN_KINETIC = 0.2;
 const MAX_KINETIC = 3;
@@ -295,7 +297,7 @@ function hitShips(game, b) {
         }
         const impact = Math.hypot(b.vx - ship.vx, b.vy - ship.vy);
         const damage = b.kind === 'normal' ? kineticDamage(b.damage, b.muzzle, impact) : b.damage;
-        damageShip(game, ship, hitDamage(game, b.owner, ship, damage), (b.vx - ship.vx) * 0.05, (b.vy - ship.vy) * 0.05, from);
+        damageShip(game, ship, hitDamage(game, b.owner, ship, damage), (b.vx - ship.vx) * KNOCKBACK, (b.vy - ship.vy) * KNOCKBACK, from);
         b.timer = -1;
         if (b.kind === 'torpedo') {
             detonate(game, b);

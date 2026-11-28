@@ -14,6 +14,7 @@ import {BOOST_COST_PER_DV, BOOST_RESTART, centerOf, createShip} from './ship.js'
  */
 function emptySpace(game) {
     Object.assign(game, {bodies: [], blackHoles: [], wormholes: [], asteroids: []});
+    Object.assign(game.ships[0], {vx: 0, vy: 0});
     return game;
 }
 
@@ -83,7 +84,7 @@ test('flying away from your bomb keeps you safe', () => {
     const game = emptySpace(testGame());
     game.ships = [game.ships[0]];
     runFrames(game, 1, () => idleControls({bomb: true}));
-    runFrames(game, 200, () => idleControls({move: {x: -1, y: 0}}));
+    runFrames(game, 200, () => idleControls({move: {x: -1, y: 0}, moveHeld: true}));
     assert.equal(game.ships[0].hp, game.ships[0].maxHp);
 });
 
@@ -99,30 +100,31 @@ test('a torpedo hit does not stop the game', () => {
     assert.ok(game.score >= 1500);
 });
 
-test('flying straight into wormhole Alpha comes out at Omega, and a fast transit costs more hull than a slow one', () => {
+test('flying straight into wormhole Alpha comes out at Omega, and the wide throat is gentle', () => {
     const transit = (/** @type {boolean} */ boost) => {
         const game = testGame();
         game.ships = [game.ships[0]];
         const p = game.ships[0];
         const alpha = game.wormholes.find((w) => w.id === 'alpha');
         assert.ok(alpha);
-        Object.assign(p, {x: alpha.x - 19, y: alpha.y - 19 - 300, vx: 0, vy: 0});
+        Object.assign(p, {x: alpha.x - 19, y: alpha.y - 19 - alpha.throatRadius * 8, vx: 0, vy: 0});
         let frames = 0;
         while (
-            !game.wormholes.some((w) => w.id === 'omega' && Math.hypot(centerOf(p).x - w.x, centerOf(p).y - w.y) < 400) &&
-            frames < 300
+            !game.wormholes.some((w) => w.id === 'omega' && Math.hypot(centerOf(p).x - w.x, centerOf(p).y - w.y) < w.throatRadius * 11) &&
+            frames < 600
         ) {
             runFrames(game, 1, () => idleControls({move: {x: 0, y: 1}, moveHeld: true, boost}));
             frames++;
         }
-        assert.ok(frames < 300, 'the ship came out near Omega');
+        assert.ok(frames < 600, 'the ship came out near Omega');
         assert.ok(game.sounds.some((s) => s.name === 'wormholeEnter'));
         return p.maxHp - p.hp;
     };
     const slow = transit(false);
     const fast = transit(true);
-    assert.ok(slow > 0 && slow < 25, `slow transit cost ${slow}`);
-    assert.ok(fast > slow * 1.5, `fast transit cost ${fast}, slow ${slow}`);
+    // Throat tides go as v^2 / b0^2: a throat this wide is gentle at any speed a ship reaches, and faster is never gentler.
+    assert.ok(slow < 10, `slow transit cost ${slow}`);
+    assert.ok(fast >= slow, `fast transit cost ${fast}, slow ${slow}`);
 });
 
 test('crossing an event horizon ends the game', () => {
@@ -149,7 +151,7 @@ test('tides shred a ship before it reaches a stellar black hole horizon', () => 
 test('with no input the flight computer holds the ship still against the sun pull', () => {
     const game = testGame();
     // Nothing else around: no arrivals, and no asteroid drifting through.
-    game.ships = [game.ships[0]];
+    game.ships = [Object.assign(game.ships[0], {vx: 0, vy: 0, holding: true})];
     game.spawnTimerMs = -1e9;
     game.asteroids = [];
     const start = centerOf(game.ships[0]);
@@ -163,15 +165,17 @@ test('engines cannot hold a ship that close to a black hole', () => {
     game.ships = [game.ships[0]];
     const p = game.ships[0];
     p.hp = 1e9;
-    const hole = {x: SECTOR_SIZE * 1.5, y: SECTOR_SIZE * 1.5};
-    Object.assign(p, {x: hole.x - 19, y: hole.y - 19 - 200});
+    const hole = game.sectors.get('1,1')?.blackHoles[0];
+    assert.ok(hole);
+    const start = hole.rs * 2.5;
+    Object.assign(p, {x: hole.x - 19, y: hole.y - 19 - start, vx: hole.vx, vy: hole.vy});
     runFrames(game, 30, () => idleControls({move: {x: 0, y: -1}, moveHeld: true, boost: true}));
-    assert.ok(Math.hypot(centerOf(p).x - hole.x, centerOf(p).y - hole.y) < 200, 'pulled in despite full thrust away');
+    assert.ok(Math.hypot(centerOf(p).x - hole.x, centerOf(p).y - hole.y) < start, 'pulled in despite full thrust away');
 });
 
 test('a dropped bomb falls towards the sun while the flight computer holds the ship', () => {
     const game = testGame();
-    game.ships = [game.ships[0]];
+    game.ships = [Object.assign(game.ships[0], {vx: 0, vy: 0, holding: true})];
     const sun = game.bodies.find((b) => b.name === 'SOL PRIME');
     assert.ok(sun);
     runFrames(game, 1, () => idleControls({bomb: true}));
@@ -211,7 +215,7 @@ test('an enemy that falls into a star pays its bounty', () => {
 
 test('shooting an asteroid to pieces pays out or drops a crate', () => {
     const game = testGame({seed: 8});
-    game.ships = [game.ships[0]];
+    game.ships = [Object.assign(game.ships[0], {vx: 0, vy: 0})];
     const p = game.ships[0];
     const ast = game.asteroids[0];
     Object.assign(ast, {x: p.x + 19 + 120, y: p.y + 19, vx: 0, vy: 0, radius: 30, hp: 1});
@@ -237,7 +241,7 @@ test('in peaceful mode the player is a spectator: parked in the Sun, nothing hap
     const p = game.ships[0];
     const sun = game.bodies.find((b) => b.name === 'SOL PRIME');
     assert.ok(sun);
-    Object.assign(p, {x: sun.x - 19, y: sun.y - 19});
+    Object.assign(p, {x: sun.x - 19, y: sun.y - 19, vx: 0, vy: 0});
     runFrames(game, 300);
     assert.equal(p.hp, p.maxHp);
     assert.ok(Math.hypot(p.x + 19 - sun.x, p.y + 19 - sun.y) < 1, 'no pull either');
@@ -274,6 +278,36 @@ test('damage control patches the hull on every level but hard', async (t) => {
             assert.ok(p.hp <= p.maxHp);
         });
     }
+});
+
+test('let go of the controls and the engines rest: the game starts on an orbit, and you coast round it', () => {
+    const game = testGame();
+    game.ships = [game.ships[0]];
+    game.spawnTimerMs = -1e9;
+    game.asteroids = [];
+    const p = game.ships[0];
+    const sun = game.bodies.find((b) => b.name === 'SOL PRIME');
+    assert.ok(sun);
+    const r0 = Math.hypot(p.x + 19 - sun.x, p.y + 19 - sun.y);
+    const start = {x: p.x, y: p.y};
+    runFrames(game, 600);
+    const r1 = Math.hypot(p.x + 19 - sun.x, p.y + 19 - sun.y);
+    // Terra Nova is heavy enough to nudge the orbit, but it stays an orbit round the Sun.
+    assert.ok(r1 > r0 * 0.7 && r1 < r0 * 1.5, `${r0} then ${r1}`);
+    assert.ok(Math.hypot(p.x - start.x, p.y - start.y) > 1000, 'while going round');
+    assert.equal(p.thrusting, false);
+});
+
+test('G holds position against gravity instead, and lets go again', () => {
+    const game = emptySpace(testGame());
+    game.ships = [game.ships[0]];
+    const p = Object.assign(game.ships[0], {vx: 3, vy: 0});
+    runFrames(game, 1, () => idleControls({hold: true}));
+    assert.ok(p.holding);
+    runFrames(game, 60);
+    assert.ok(Math.hypot(p.vx, p.vy) < 0.01, 'brought to a stop');
+    runFrames(game, 1, () => idleControls({hold: true}));
+    assert.ok(!p.holding);
 });
 
 test('the high score follows the score up but never down', () => {

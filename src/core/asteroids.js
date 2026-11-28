@@ -1,15 +1,20 @@
-// Asteroids in free fall: shape generation, damage, shattering, tides and what they crash into.
+// Asteroids in free fall: shape generation, damage, shattering, tides, Roche breakup into rubble and dust, boiling
+// away near stars, and what they crash into.
 
 import {randomCrateKind, spawnCrate} from './crates.js';
 import {burst, explode, floatText, playSound, TEXT_GAIN, tidalDisruption} from './effects.js';
 import {tidalGradient} from './gravity.js';
+import {environmentKelvin, starlight} from './light.js';
 import {moveFreely} from './motion.js';
+import {rocheLimit} from './roche.js';
 
 /**
  * @typedef {import('../types.js').Game} Game
  * @typedef {import('../types.js').Asteroid} Asteroid
  * @typedef {import('../types.js').AsteroidKind} AsteroidKind
  * @typedef {import('../types.js').Rng} Rng
+ * @typedef {import('../types.js').Body} Body
+ * @typedef {import('../types.js').BlackHole} BlackHole
  */
 
 const SHATTER_RADIUS = 24;
@@ -26,6 +31,21 @@ const BOUNTY_FACTOR = {C: 1, S: 1, M: 2};
 /** Dust colours of each composition: dark carbon, grey-brown silicate, grey metal. */
 /** @type {Record<AsteroidKind, string>} */
 const DUST = {C: '#4a4642', S: '#7a7064', M: '#8c8f94'};
+/** Rock warms or cools towards its surroundings at this fraction of the difference per frame: slower than a hull. */
+const ROCK_HEATING = 0.02;
+/** Above this rock boils off, losing radius faster the hotter it gets; below MIN_RADIUS nothing is left. */
+export const ABLATION_K = 1800;
+const ABLATION_RATE = 0.05;
+const MIN_RADIUS = 4;
+/** Frames a rubble pile holds together inside a Roche limit before it comes apart. */
+export const BREAKUP_FRAMES = 40;
+/** Rubble this small comes apart into dust rather than smaller rocks. */
+export const RUBBLE_RADIUS = 9;
+const RUBBLE_PIECES = 3;
+const RUBBLE_SCALE = 0.55;
+const DUST_PER_RUBBLE = 6;
+/** Dust in the scene beyond this is dropped, oldest first. */
+const MAX_DEBRIS = 700;
 
 /**
  * The composition for a roll in [0, 1): three in four asteroids are dark C-types, most of the rest S-types.
@@ -55,6 +75,8 @@ export function createAsteroid(rng, x, y, radius, vx, vy, id = null) {
     return {
         id: id ?? `ast_${Math.round(x)}_${Math.round(y)}`,
         kind: asteroidKind(rng()),
+        temp: 0,
+        breakup: 0,
         x,
         y,
         radius,
@@ -125,16 +147,169 @@ function updateAsteroid(game, ast, dt) {
     if (ast.stretch && ast.stretch.ratio > HOT_STRETCH && game.rng() < 0.35) {
         burst(game, ast.x, ast.y, '#f59e0b', 1, 2);
     }
+    heat(game, ast, dt);
+    if (ast.dead) {
+        return;
+    }
+    pullApart(game, ast, dt);
+    if (ast.dead) {
+        return;
+    }
     for (const body of game.bodies) {
         if (Math.hypot(body.x - ast.x, body.y - ast.y) <= body.radius + ast.radius) {
             destroy(game, ast);
             if (body.type === 'star') {
-                explode(game, ast.x, ast.y, ast.vx, ast.vy, 0.5);
+                explode(game, ast.x, ast.y, ast.vx, ast.vy, Math.max(0.5, ast.radius / 20));
             } else {
                 burst(game, ast.x, ast.y, DUST[ast.kind], 14, 4);
+                scatterDust(game, ast, {x: 0, y: 0}, DUST_PER_RUBBLE * 2);
             }
             return;
         }
+    }
+}
+
+/**
+ * Rock near a star warms towards the temperature starlight holds it at. Above the boiling point its surface boils
+ * off into a glowing tail pointing away from the star, and it shrinks until nothing is left.
+ * @param {Game} game
+ * @param {Asteroid} ast
+ * @param {number} dt
+ */
+function heat(game, ast, dt) {
+    const env = environmentKelvin(game, ast.x, ast.y);
+    ast.temp += (env - ast.temp) * Math.min(1, ROCK_HEATING * dt);
+    if (ast.temp <= ABLATION_K) {
+        return;
+    }
+    const loss = ABLATION_RATE * ((ast.temp / ABLATION_K) ** 4 - 1) * dt;
+    shrink(ast, Math.max(0, ast.radius - loss));
+    const away = starlight(game, ast.x, ast.y).angle + Math.PI;
+    if (game.rng() < Math.min(1, loss * 4)) {
+        const speed = 2 + game.rng() * 3;
+        game.particles.push({
+            kind: 'gas',
+            x: ast.x + Math.cos(away) * ast.radius,
+            y: ast.y + Math.sin(away) * ast.radius,
+            px: ast.x,
+            py: ast.y,
+            vx: ast.vx + Math.cos(away) * speed,
+            vy: ast.vy + Math.sin(away) * speed,
+            life: 60,
+            maxLife: 60,
+            size: ast.radius * 0.6,
+            color: 'rgba(255, 210, 160, 1)',
+            temperature: ast.temp,
+        });
+    }
+    if (ast.radius < MIN_RADIUS) {
+        destroy(game, ast);
+        burst(game, ast.x, ast.y, '#ffd8a8', 10, 3, true);
+    }
+}
+
+/**
+ * Inside a Roche limit a rubble pile cannot hold itself together: after a moment it comes apart into smaller rocks
+ * strung out along the tide, and small enough rubble into a stream of dust that keeps orbiting.
+ * @param {Game} game
+ * @param {Asteroid} ast
+ * @param {number} dt
+ */
+function pullApart(game, ast, dt) {
+    const mass = deepestRoche(game, ast);
+    if (!mass) {
+        ast.breakup = Math.max(0, ast.breakup - dt);
+        return;
+    }
+    ast.breakup += dt;
+    if (ast.breakup < BREAKUP_FRAMES) {
+        return;
+    }
+    const dist = Math.hypot(ast.x - mass.x, ast.y - mass.y) || 1;
+    const along = {x: (ast.x - mass.x) / dist, y: (ast.y - mass.y) / dist};
+    destroy(game, ast);
+    if (ast.radius <= RUBBLE_RADIUS) {
+        scatterDust(game, ast, along, DUST_PER_RUBBLE);
+        return;
+    }
+    const piece = ast.radius * RUBBLE_SCALE;
+    for (let i = 0; i < RUBBLE_PIECES; i++) {
+        const offset = i - (RUBBLE_PIECES - 1) / 2;
+        const child = createAsteroid(
+            game.rng,
+            ast.x + along.x * offset * ast.radius * 1.2,
+            ast.y + along.y * offset * ast.radius * 1.2,
+            piece,
+            ast.vx + along.x * offset * 0.25,
+            ast.vy + along.y * offset * 0.25,
+        );
+        Object.assign(child, {kind: ast.kind, temp: ast.temp});
+        game.asteroids.push(child);
+    }
+}
+
+/**
+ * The star, planet or black hole whose Roche limit the asteroid is inside, outside its surface, if any.
+ * @param {Game} game
+ * @param {Asteroid} ast
+ * @returns {Body | BlackHole | null}
+ */
+function deepestRoche(game, ast) {
+    /** @type {(Body | BlackHole)[]} */
+    const masses = [...game.bodies, ...game.blackHoles];
+    for (const mass of masses) {
+        const dist = Math.hypot(ast.x - mass.x, ast.y - mass.y);
+        const surface = 'rs' in mass ? mass.rs : mass.radius;
+        if (dist < rocheLimit(mass) && dist > surface + ast.radius) {
+            return mass;
+        }
+    }
+    return null;
+}
+
+/**
+ * Turns a rock into dust that keeps its velocity, spread a little along the tide, and drifts on under gravity.
+ * @param {Game} game
+ * @param {Asteroid} ast
+ * @param {{x: number, y: number}} along
+ * @param {number} count
+ */
+function scatterDust(game, ast, along, count) {
+    const rng = game.rng;
+    for (let i = 0; i < count; i++) {
+        const spread = rng() - 0.5;
+        game.debris.push({
+            x: ast.x + along.x * spread * ast.radius * 2 + (rng() - 0.5) * ast.radius,
+            y: ast.y + along.y * spread * ast.radius * 2 + (rng() - 0.5) * ast.radius,
+            vx: ast.vx + along.x * spread * 0.3 + (rng() - 0.5) * 0.1,
+            vy: ast.vy + along.y * spread * 0.3 + (rng() - 0.5) * 0.1,
+            size: 1.5 + rng() * 2,
+            color: DUST[ast.kind],
+            tint: null,
+            throat: null,
+        });
+    }
+    if (game.debris.length > MAX_DEBRIS) {
+        game.debris.splice(0, game.debris.length - MAX_DEBRIS);
+    }
+}
+
+/**
+ * Shrinks an asteroid to a new radius, its craters and outline with it.
+ * @param {Asteroid} ast
+ * @param {number} radius
+ */
+function shrink(ast, radius) {
+    const k = ast.radius > 0 ? radius / ast.radius : 0;
+    ast.radius = radius;
+    for (const c of ast.craters) {
+        c.x *= k;
+        c.y *= k;
+        c.r *= k;
+    }
+    for (const v of ast.vertices) {
+        v.x *= k;
+        v.y *= k;
     }
 }
 

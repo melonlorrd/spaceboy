@@ -245,6 +245,7 @@ function bindButtons(doc, input, app, focusGame) {
         ['bmb-btn', 'bomb'],
         ['rad-btn', 'radiators'],
         ['sns-btn', 'sensors'],
+        ['flt-btn', 'hold'],
         ['master', 'ack'],
     ])) {
         const button = byId(doc, id);

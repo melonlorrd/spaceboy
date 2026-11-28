@@ -3,7 +3,7 @@
 /** @typedef {import('../types.js').HudView} HudView */
 
 /** HUD element ids and the always-present HudView text each one shows. */
-/** @type {[string, 'hull' | 'heat' | 'deltaV' | 'speed' | 'weapons' | 'bombs' | 'radiators' | 'sensors' | 'score' | 'highScore' | 'location' | 'kind' | 'sector' | 'range' | 'navSummary'][]} */
+/** @type {[string, 'hull' | 'heat' | 'deltaV' | 'speed' | 'weapons' | 'bombs' | 'radiators' | 'sensors' | 'flight' | 'score' | 'highScore' | 'location' | 'kind' | 'sector' | 'range' | 'navSummary'][]} */
 const FIELDS = [
     ['hull-val', 'hull'],
     ['heat-val', 'heat'],
@@ -13,6 +13,7 @@ const FIELDS = [
     ['bomb-count', 'bombs'],
     ['radiator-state', 'radiators'],
     ['sensor-state', 'sensors'],
+    ['flight-state', 'flight'],
     ['score', 'score'],
     ['high-score', 'highScore'],
     ['nav-location', 'location'],
@@ -22,11 +23,12 @@ const FIELDS = [
     ['nav-summary', 'navSummary'],
 ];
 /** Rows that only show while their readout matters. */
-/** @type {[string, 'twr' | 'orbit' | 'oberth' | 'status' | 'shipClock' | 'universeClock' | 'clockRate' | 'contract' | 'contractStatus'][]} */
+/** @type {[string, 'twr' | 'orbit' | 'oberth' | 'flyby' | 'status' | 'shipClock' | 'universeClock' | 'clockRate' | 'contract' | 'contractStatus'][]} */
 const OPTIONAL = [
     ['nav-twr', 'twr'],
     ['nav-orbit', 'orbit'],
     ['nav-oberth', 'oberth'],
+    ['nav-flyby', 'flyby'],
     ['status-effect', 'status'],
     ['nav-ship-clock', 'shipClock'],
     ['nav-universe-clock', 'universeClock'],

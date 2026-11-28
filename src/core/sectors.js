@@ -2,7 +2,8 @@
 
 import {createAsteroid} from './asteroids.js';
 import {blackbodyColor, diskColor, starColor} from './blackbody.js';
-import {circularSpeedBlackHole, muOf, schwarzschildRadius} from './gravity.js';
+import {circularSpeedBlackHole, muOf, schwarzschildRadius, WORLD_SCALE} from './gravity.js';
+import {rocheLimit} from './roche.js';
 
 /**
  * @typedef {import('../types.js').Game} Game
@@ -17,7 +18,7 @@ import {circularSpeedBlackHole, muOf, schwarzschildRadius} from './gravity.js';
  * @typedef {import('../types.js').Vec} Vec
  */
 
-export const SECTOR_SIZE = 2400;
+export const SECTOR_SIZE = 2400 * WORLD_SCALE;
 /** A hull starts to fail above the melting point of titanium. */
 export const HULL_MELTING_K = 1941;
 
@@ -31,6 +32,16 @@ const DISK_PROFILE_STOPS = 12;
 /** Peak accretion disk temperature of a 10 solar mass black hole; it scales as M^(-1/4). */
 const DISK_PEAK_10_SUNS = 1e7;
 const ASTEROID_VELOCITY_SPREAD = 0.05;
+const BELT_ASTEROIDS = 40;
+/** Gargantua and its companion Pantagruel, in solar masses, and how far apart they orbit. */
+const GARGANTUA_MASS = 25;
+const PANTAGRUEL_MASS = 10;
+const BINARY_SEPARATION = 1400 * WORLD_SCALE;
+/** The fewest asteroids a sector's field has; up to two and a half times as many. */
+const FIELD_ASTEROIDS = 16;
+/** Wormhole Alpha in the home sector and its partner Omega in sector (1, -1). */
+const ALPHA = {x: SECTOR_SIZE / 2 - 650 * WORLD_SCALE, y: SECTOR_SIZE / 2 + 450 * WORLD_SCALE};
+const OMEGA = {x: SECTOR_SIZE * 1.5 + 200 * WORLD_SCALE, y: -SECTOR_SIZE / 2 - 200 * WORLD_SCALE};
 
 /**
  * Star kinds by cumulative probability, with mass in solar masses and surface temperature in kelvin. Common stars
@@ -43,7 +54,7 @@ const STAR_KINDS = [
         below: 0.4,
         subtype: 'red_dwarf',
         name: (sx, sy) => `PROXIMA-${Math.abs(sx * 5 + sy * 3)}`,
-        radius: 22,
+        radius: 22 * WORLD_SCALE,
         mass: 0.3,
         temperature: 3200,
         radiates: true,
@@ -52,7 +63,7 @@ const STAR_KINDS = [
         below: 0.7,
         subtype: 'yellow_main_sequence',
         name: (sx, sy) => `HELIOS-${Math.abs(sx * 13 + sy)}`,
-        radius: 42,
+        radius: 42 * WORLD_SCALE,
         mass: 1,
         temperature: 5772,
         radiates: true,
@@ -61,7 +72,7 @@ const STAR_KINDS = [
         below: 0.82,
         subtype: 'white_dwarf',
         name: (sx, sy) => `SIRIUS-B ${Math.abs(sx * 11 + sy)}`,
-        radius: 16,
+        radius: 16 * WORLD_SCALE,
         mass: 0.6,
         temperature: 7000,
         radiates: true,
@@ -70,7 +81,7 @@ const STAR_KINDS = [
         below: 0.9,
         subtype: 'red_supergiant',
         name: (sx, sy) => `BETELGEUSE-${Math.abs(sx * 3 + sy * 5)}`,
-        radius: 70,
+        radius: 70 * WORLD_SCALE,
         mass: 12,
         temperature: 3600,
         radiates: true,
@@ -79,7 +90,7 @@ const STAR_KINDS = [
         below: 0.95,
         subtype: 'blue_supergiant',
         name: (sx, sy) => `CYGNUS-O ${Math.abs(sx + sy * 7)}`,
-        radius: 50,
+        radius: 50 * WORLD_SCALE,
         mass: 12,
         temperature: 11000,
         radiates: true,
@@ -88,48 +99,62 @@ const STAR_KINDS = [
         below: 1,
         subtype: 'pulsar',
         name: (sx, sy) => `PULSAR PSR-${Math.abs(sx * 17 + sy)}`,
-        radius: 12,
+        radius: 12 * WORLD_SCALE,
         mass: 1.4,
         temperature: 1e6,
         radiates: false,
     },
 ];
 
-/** Planet looks and masses in solar masses: a Jupiter, an Earth, half an Earth and a hot super-Earth. */
+/**
+ * Planet looks and masses in solar masses. The masses are far above a real Jupiter's or Earth's so each planet's pull
+ * reaches a few of its radii out and a flyby can bend a path and trade speed: a gravity assist.
+ */
 /** @type {{below: number, subtype: PlanetKind, mass: number, fields: Partial<Body>}[]} */
 const PLANET_KINDS = [
     {
         below: 0.35,
         subtype: 'gas_giant',
-        mass: 9.5e-4,
+        mass: 0.02,
         fields: {
-            radius: 48,
+            radius: 48 * WORLD_SCALE,
             color: '#d97706',
             bandColor: '#b45309',
             atmosphereColor: 'rgba(245, 158, 11, 0.25)',
-            ringInner: 62,
-            ringOuter: 95,
+            ringInner: 62 * WORLD_SCALE,
+            ringOuter: 95 * WORLD_SCALE,
             ringColor: 'rgba(217, 119, 6, 0.4)',
         },
     },
     {
         below: 0.6,
         subtype: 'terrestrial',
-        mass: 3e-6,
+        mass: 0.012,
         fields: {
-            radius: 34,
+            radius: 34 * WORLD_SCALE,
             color: '#0284c7',
             landColor: '#16a34a',
             cloudColor: 'rgba(255, 255, 255, 0.5)',
             atmosphereColor: 'rgba(56, 189, 248, 0.35)',
         },
     },
-    {below: 0.8, subtype: 'ice', mass: 1.5e-6, fields: {radius: 34, color: '#38bdf8', atmosphereColor: 'rgba(186, 230, 253, 0.3)'}},
+    {
+        below: 0.8,
+        subtype: 'ice',
+        mass: 0.01,
+        fields: {radius: 34 * WORLD_SCALE, color: '#38bdf8', atmosphereColor: 'rgba(186, 230, 253, 0.3)'},
+    },
     {
         below: 1,
         subtype: 'lava',
-        mass: 2.4e-6,
-        fields: {radius: 28, heatRadius: 55, color: '#ea580c', bandColor: '#f59e0b', atmosphereColor: 'rgba(239, 68, 68, 0.25)'},
+        mass: 0.008,
+        fields: {
+            radius: 28 * WORLD_SCALE,
+            heatRadius: 55 * WORLD_SCALE,
+            color: '#ea580c',
+            bandColor: '#f59e0b',
+            atmosphereColor: 'rgba(239, 68, 68, 0.25)',
+        },
     },
 ];
 
@@ -184,13 +209,32 @@ export function updateSectors(game, x, y) {
 }
 
 /**
- * Moves every planet along its circular Kepler orbit to the current game time.
+ * Moves every planet, and every star and black hole in a binary, along its circular orbit to the current game time.
  * @param {Game} game
  */
 export function updateOrbits(game) {
     for (const body of game.bodies) {
         placeOnOrbit(body, game.time);
     }
+    for (const bh of game.blackHoles) {
+        placeOnOrbit(bh, game.time);
+    }
+}
+
+/**
+ * Where something on a circular orbit is at a time, and how fast it is moving.
+ * @param {import('../types.js').Orbit} orbit
+ * @param {number} time
+ */
+export function orbitState(orbit, time) {
+    const {cx, cy, radius, phase, rate} = orbit;
+    const angle = phase + rate * time;
+    return {
+        x: cx + Math.cos(angle) * radius,
+        y: cy + Math.sin(angle) * radius,
+        vx: -Math.sin(angle) * radius * rate,
+        vy: Math.cos(angle) * radius * rate,
+    };
 }
 
 /**
@@ -256,9 +300,9 @@ function fillHomeSector(game, sector) {
     const sun = star({
         subtype: 'yellow_main_sequence',
         name: 'SOL PRIME',
-        x: cx - 220,
-        y: cy - 180,
-        radius: 46,
+        x: cx - 220 * WORLD_SCALE,
+        y: cy - 180 * WORLD_SCALE,
+        radius: 46 * WORLD_SCALE,
         mass: 1,
         temperature: 5772,
     });
@@ -267,12 +311,12 @@ function fillHomeSector(game, sector) {
         planet(sun, {
             subtype: 'terrestrial',
             name: 'TERRA NOVA',
-            mass: 3e-6,
-            orbitRadius: 583,
+            mass: 0.03,
+            orbitRadius: 583 * WORLD_SCALE,
             phase: Math.atan2(60, 580),
             direction: 1,
             fields: {
-                radius: 34,
+                radius: 34 * WORLD_SCALE,
                 color: '#0284c7',
                 landColor: '#16a34a',
                 cloudColor: 'rgba(255, 255, 255, 0.55)',
@@ -282,16 +326,16 @@ function fillHomeSector(game, sector) {
         planet(sun, {
             subtype: 'gas_giant',
             name: 'KRONOS IX',
-            mass: 9.5e-4,
-            orbitRadius: 1130,
+            mass: 0.02,
+            orbitRadius: 1130 * WORLD_SCALE,
             phase: Math.atan2(580, 970),
             direction: 1,
             fields: {
-                radius: 52,
+                radius: 52 * WORLD_SCALE,
                 color: '#d97706',
                 bandColor: '#b45309',
-                ringInner: 68,
-                ringOuter: 105,
+                ringInner: 68 * WORLD_SCALE,
+                ringOuter: 105 * WORLD_SCALE,
                 ringColor: 'rgba(217, 119, 6, 0.45)',
                 atmosphereColor: 'rgba(245, 158, 11, 0.25)',
                 tilt: -0.38,
@@ -300,35 +344,51 @@ function fillHomeSector(game, sector) {
     );
 
     const rng = game.rng;
-    for (let i = 0; i < 14; i++) {
-        const angle = (i / 14) * Math.PI * 2 + rng() * 0.2;
-        const dist = 760 + rng() * 200;
+    for (let i = 0; i < BELT_ASTEROIDS; i++) {
+        const angle = (i / BELT_ASTEROIDS) * Math.PI * 2 + rng() * 0.05;
+        const dist = (760 + rng() * 200) * WORLD_SCALE;
         const at = {x: sun.x + Math.cos(angle) * dist, y: sun.y + Math.sin(angle) * dist};
         const v = circularVelocity(sun, sun.mu, at, 1);
         addAsteroid(game, sector, `ast_0_0_${i}`, at.x, at.y, 20 + rng() * 24, v.x, v.y);
     }
 
-    sector.wormholes.push(wormhole(rng, 'alpha', 'omega', cx - 650, cy + 450, 'EINSTEIN-ROSEN ALPHA', 3800, -1400));
+    sector.wormholes.push(wormhole(rng, 'alpha', 'omega', ALPHA.x, ALPHA.y, 'EINSTEIN-ROSEN ALPHA', OMEGA.x, OMEGA.y));
 }
 
 /**
- * A 25 solar mass black hole with a ring of asteroids on circular orbits.
+ * Gargantua, a 25 solar mass black hole, in a binary with Pantagruel, a red supergiant: both circle their centre of
+ * mass in the middle of the sector, so a ship can slingshot off either. A ring of asteroids orbits the black hole.
  * @param {Game} game
  * @param {Sector} sector
  */
 function fillGargantuaSector(game, sector) {
     const {x: cx, y: cy} = sectorCenter(sector);
-    const bh = blackHole(game.rng, {name: 'GARGANTUA SINGULARITY', x: cx, y: cy, mass: 25, spin: 0.9});
+    const total = GARGANTUA_MASS + PANTAGRUEL_MASS;
+    const rate = Math.sqrt(muOf(total) / BINARY_SEPARATION ** 3);
+    const bh = blackHole(game.rng, {name: 'GARGANTUA SINGULARITY', x: cx, y: cy, mass: GARGANTUA_MASS, spin: 0.9});
+    bh.orbit = {cx, cy, radius: (BINARY_SEPARATION * PANTAGRUEL_MASS) / total, phase: 0, rate};
+    placeOnOrbit(bh, game.time);
     sector.blackHoles.push(bh);
+    const companion = star({
+        subtype: 'red_supergiant',
+        name: 'PANTAGRUEL',
+        x: cx,
+        y: cy,
+        radius: 70 * WORLD_SCALE,
+        mass: PANTAGRUEL_MASS,
+        temperature: 3600,
+    });
+    companion.orbit = {cx, cy, radius: (BINARY_SEPARATION * GARGANTUA_MASS) / total, phase: Math.PI, rate};
+    sector.bodies.push(companion);
 
     const rng = game.rng;
     for (let i = 0; i < 12; i++) {
         const angle = (i / 12) * Math.PI * 2;
-        const dist = 450 + rng() * 300;
-        const at = {x: cx + Math.cos(angle) * dist, y: cy + Math.sin(angle) * dist};
+        const dist = (400 + rng() * 150) * WORLD_SCALE;
+        const at = {x: bh.x + Math.cos(angle) * dist, y: bh.y + Math.sin(angle) * dist};
         const speed = circularSpeedBlackHole(bh, dist);
         const id = `ast_bh_${sector.sx}_${sector.sy}_${i}`;
-        addAsteroid(game, sector, id, at.x, at.y, 18 + rng() * 22, -Math.sin(angle) * speed, Math.cos(angle) * speed);
+        addAsteroid(game, sector, id, at.x, at.y, 18 + rng() * 22, bh.vx - Math.sin(angle) * speed, bh.vy + Math.cos(angle) * speed);
     }
 }
 
@@ -339,9 +399,17 @@ function fillGargantuaSector(game, sector) {
  */
 function fillOmegaSector(game, sector) {
     const {x: cx, y: cy} = sectorCenter(sector);
-    sector.wormholes.push(wormhole(game.rng, 'omega', 'alpha', cx + 200, cy - 200, 'EINSTEIN-ROSEN OMEGA', 550, 1650));
+    sector.wormholes.push(wormhole(game.rng, 'omega', 'alpha', OMEGA.x, OMEGA.y, 'EINSTEIN-ROSEN OMEGA', ALPHA.x, ALPHA.y));
     sector.bodies.push(
-        star({subtype: 'blue_supergiant', name: 'RIGEL CYGNI', x: cx - 600, y: cy + 500, radius: 56, mass: 12, temperature: 11000}),
+        star({
+            subtype: 'blue_supergiant',
+            name: 'RIGEL CYGNI',
+            x: cx - 600 * WORLD_SCALE,
+            y: cy + 500 * WORLD_SCALE,
+            radius: 56 * WORLD_SCALE,
+            mass: 12,
+            temperature: 11000,
+        }),
     );
 }
 
@@ -363,15 +431,15 @@ function fillRandomSector(game, sector) {
         const spinSign = sectorHash(sx, sy, 8) > 0.5 ? 1 : -1;
         const bh = blackHole(game.rng, {
             name: `KERR SINGULARITY ${Math.abs(sx * 31 + sy)}`,
-            x: cx + (sectorHash(sx, sy, 5) - 0.5) * 800,
-            y: cy + (sectorHash(sx, sy, 6) - 0.5) * 800,
+            x: cx + (sectorHash(sx, sy, 5) - 0.5) * 800 * WORLD_SCALE,
+            y: cy + (sectorHash(sx, sy, 6) - 0.5) * 800 * WORLD_SCALE,
             mass: 6 + sectorHash(sx, sy, 7) * 14,
             spin: spinSign * (0.3 + sectorHash(sx, sy, 9) * 0.68),
         });
         sector.blackHoles.push(bh);
         orbitAround = (at) => {
             const r = Math.hypot(at.x - bh.x, at.y - bh.y);
-            if (r < bh.isco * 2) {
+            if (r < rocheLimit(bh) * 1.1) {
                 return null;
             }
             const speed = circularSpeedBlackHole(bh, r) * Math.sign(bh.spin);
@@ -381,10 +449,12 @@ function fillRandomSector(game, sector) {
         const [host, world] = starSystem(sx, sy, cx, cy, direction);
         sector.bodies.push(host, world);
         orbitAround = (at) =>
-            Math.hypot(at.x - host.x, at.y - host.y) < host.radius * 1.5 ? null : circularVelocity(host, host.mu, at, direction);
+            Math.hypot(at.x - host.x, at.y - host.y) < Math.max(host.radius * 1.5, rocheLimit(host) * 1.1)
+                ? null
+                : circularVelocity(host, host.mu, at, direction);
     }
 
-    const count = 8 + Math.floor(sectorHash(sx, sy, 20) * 12);
+    const count = FIELD_ASTEROIDS + Math.floor(sectorHash(sx, sy, 20) * FIELD_ASTEROIDS * 1.5);
     for (let i = 0; i < count; i++) {
         const at = {
             x: sx * SECTOR_SIZE + sectorHash(sx, sy, 30 + i) * SECTOR_SIZE,
@@ -416,8 +486,8 @@ function starSystem(sx, sy, cx, cy, direction) {
     const host = star({
         subtype: kind.subtype,
         name,
-        x: cx + (sectorHash(sx, sy, 11) - 0.5) * 700,
-        y: cy + (sectorHash(sx, sy, 12) - 0.5) * 700,
+        x: cx + (sectorHash(sx, sy, 11) - 0.5) * 700 * WORLD_SCALE,
+        y: cy + (sectorHash(sx, sy, 12) - 0.5) * 700 * WORLD_SCALE,
         radius: kind.radius,
         mass: kind.mass,
         temperature: kind.temperature,
@@ -430,7 +500,7 @@ function starSystem(sx, sy, cx, cy, direction) {
         subtype: planetKind.subtype,
         name: `${name} ${planetKind.subtype.toUpperCase()}`,
         mass: planetKind.mass,
-        orbitRadius: host.radius * 4 + 200 + sectorHash(sx, sy, 15) * 350,
+        orbitRadius: host.radius * 4 + (200 + sectorHash(sx, sy, 15) * 350) * WORLD_SCALE,
         phase: sectorHash(sx, sy, 16) * Math.PI * 2,
         direction,
         fields: {...planetKind.fields, tilt: -0.3},
@@ -483,19 +553,13 @@ function planet(host, {subtype, name, mass, orbitRadius, phase, direction, field
 }
 
 /**
- * @param {Body} b
+ * @param {{orbit: import('../types.js').Orbit | null, x: number, y: number, vx: number, vy: number}} b
  * @param {number} time
  */
 function placeOnOrbit(b, time) {
-    if (!b.orbit) {
-        return;
+    if (b.orbit) {
+        Object.assign(b, orbitState(b.orbit, time));
     }
-    const {cx, cy, radius, phase, rate} = b.orbit;
-    const angle = phase + rate * time;
-    b.x = cx + Math.cos(angle) * radius;
-    b.y = cy + Math.sin(angle) * radius;
-    b.vx = -Math.sin(angle) * radius * rate;
-    b.vy = Math.cos(angle) * radius * rate;
 }
 
 /**
@@ -518,7 +582,7 @@ function circularVelocity(center, mu, at, direction) {
  * @param {number} sy
  */
 function fieldStars(sx, sy) {
-    const count = 35 + Math.floor(sectorHash(sx, sy, 1) * 30);
+    const count = 100 + Math.floor(sectorHash(sx, sy, 1) * 90);
     const stars = [];
     for (let i = 0; i < count; i++) {
         stars.push({
@@ -618,6 +682,9 @@ function blackHole(rng, {name, x, y, mass, spin}) {
         name,
         x,
         y,
+        vx: 0,
+        vy: 0,
+        orbit: null,
         mass,
         mu: muOf(mass),
         rs,
@@ -657,5 +724,5 @@ function wormhole(rng, id, targetId, x, y, name, targetX, targetY) {
             color: rng() > 0.4 ? '#ffffff' : rng() > 0.5 ? '#cfe8ff' : '#ffe8b8',
         });
     }
-    return {id, targetId, name, x, y, targetX, targetY, throatRadius: 36, rotation: 0, throatStars};
+    return {id, targetId, name, x, y, targetX, targetY, throatRadius: 36 * WORLD_SCALE, rotation: 0, throatStars};
 }

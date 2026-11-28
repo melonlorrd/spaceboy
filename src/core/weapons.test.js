@@ -40,8 +40,7 @@ test('shoot', async (t) => {
             const game = testGame();
             game.ships = [game.ships[0]];
             const ship = game.ships[0];
-            ship.weapons = [weapon, null];
-            ship.aimAngle = 0;
+            Object.assign(ship, {weapons: [weapon, null], aimAngle: 0, vx: 0, vy: 0});
             const before = ship.temp;
             shoot(game, ship);
             assert.equal(ship.fireCooldown, want.fireCooldown);

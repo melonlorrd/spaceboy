@@ -1,6 +1,6 @@
 // Gravitational lensing of background stars: the thin-lens images of a point source behind a mass or a wormhole mouth.
 
-import {C} from './gravity.js';
+import {C, WORLD_SCALE} from './gravity.js';
 
 /**
  * @typedef {import('../types.js').Game} Game
@@ -9,7 +9,7 @@ import {C} from './gravity.js';
  */
 
 /** The effective lens distance D_l D_ls / D_s in px: a viewing choice that sets how large lensing looks on screen. */
-export const LENS_DISTANCE = 1500;
+export const LENS_DISTANCE = 1500 * WORLD_SCALE;
 
 const BISECTION_STEPS = 50;
 const MAX_ARC = Math.PI / 2;

@@ -36,7 +36,7 @@ export function radarBlips(game) {
         }
     };
     for (const bh of game.blackHoles) {
-        add('blackHole', bh.x, bh.y);
+        add('blackHole', bh.x, bh.y, '', bh.vx, bh.vy);
     }
     for (const body of game.bodies) {
         add(body.type, body.x, body.y, body.color, body.vx, body.vy);

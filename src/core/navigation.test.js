@@ -59,8 +59,9 @@ test('orbitAround', async (t) => {
             }
         });
     }
-    const flyby = orbitAround(sun, {x: 500, y: 0}, {vx: 0, vy: 3});
-    assert.ok(Math.abs(flyby.excessSpeed - Math.sqrt(9 - (2 * sun.mu) / 500)) < 1e-9, 'speed left at infinity from energy');
+    const fast = Math.sqrt((2 * sun.mu) / 500) * 1.3;
+    const flyby = orbitAround(sun, {x: 500, y: 0}, {vx: 0, vy: fast});
+    assert.ok(Math.abs(flyby.excessSpeed - Math.sqrt(fast ** 2 - (2 * sun.mu) / 500)) < 1e-9, 'speed left at infinity from energy');
 });
 
 test('a hull settles at its melting point exactly at a star heat reach', () => {
@@ -198,4 +199,82 @@ test('oberthGain at periapsis of an eccentric orbit, and nothing elsewhere', asy
             assert.ok(Math.abs(oberthGain(sun, orbit, dist) - want) < 1e-9);
         });
     }
+});
+
+/**
+ * A game holding only one moving body, with a still ship placed ahead of it on its path, offset to one side, so the
+ * body sweeps past: the textbook gravity assist.
+ * @param {(game: import('../types.js').Game) => import('../types.js').Body | import('../types.js').BlackHole} pick
+ * @param {number} offset in units of the body's radius (or horizon)
+ */
+function sweptBy(pick, offset) {
+    const game = testGame();
+    game.ships = [game.ships[0]];
+    game.spawnTimerMs = -1e9;
+    const mover = pick(game);
+    const isHole = 'rs' in mover;
+    Object.assign(game, {bodies: isHole ? [] : [mover], blackHoles: isHole ? [mover] : [], asteroids: [], wormholes: []});
+    const orbit = mover.orbit;
+    assert.ok(orbit);
+    const size = isHole ? mover.rs : mover.radius;
+    const ahead = Math.atan2(mover.y - orbit.cy, mover.x - orbit.cx) + 0.35 * Math.sign(orbit.rate);
+    const r = orbit.radius + offset * size;
+    Object.assign(game.ships[0], {x: orbit.cx + Math.cos(ahead) * r - 19, y: orbit.cy + Math.sin(ahead) * r - 19, vx: 0, vy: 0});
+    return game;
+}
+
+test('a planet sweeping past flings a still ship on, and the coast path predicts the speed it gains', async (t) => {
+    for (const side of [3, -3]) {
+        await t.test(`passing at ${side} radii`, () => {
+            const game = sweptBy((g) => {
+                const terra = g.bodies.find((b) => b.name === 'TERRA NOVA');
+                assert.ok(terra);
+                return terra;
+            }, side);
+            const nav = navigation(game);
+            assert.equal(nav.flyby?.name, 'TERRA NOVA');
+            runFrames(game, 900);
+            const p = game.ships[0];
+            const speed = Math.hypot(p.vx, p.vy);
+            assert.ok(speed > 1, `gained ${speed}`);
+            assert.ok(Math.abs((nav.flyby?.gain ?? 0) - speed) < 0.2, `predicted ${nav.flyby?.gain}, got ${speed}`);
+        });
+    }
+});
+
+test('Gargantua moves in its binary with Pantagruel, so a fast wide pass behind it is a slingshot', () => {
+    const game = testGame();
+    game.ships = [game.ships[0]];
+    game.spawnTimerMs = -1e9;
+    const hole = game.sectors.get('1,1')?.blackHoles[0];
+    assert.ok(hole);
+    Object.assign(game, {bodies: [], blackHoles: [hole], asteroids: [], wormholes: []});
+    const speed = Math.hypot(hole.vx, hole.vy);
+    assert.ok(speed > 5, 'the black hole is moving');
+    const ux = hole.vx / speed;
+    const uy = hole.vy / speed;
+    // Coming up from behind the hole, 12 px/frame faster than it, aimed to pass 5000 px to one side.
+    const miss = 5000;
+    const p = Object.assign(game.ships[0], {
+        x: hole.x - ux * 4000 - uy * miss - 19,
+        y: hole.y - uy * 4000 + ux * miss - 19,
+        vx: hole.vx + ux * 12,
+        vy: hole.vy + uy * 12,
+        hp: 1e9,
+    });
+    const before = Math.hypot(p.vx, p.vy);
+    const nav = navigation(game);
+    assert.equal(nav.flyby?.name, 'GARGANTUA SINGULARITY');
+    runFrames(game, 960);
+    const gain = Math.hypot(p.vx, p.vy) - before;
+    assert.ok(gain > 3, `gained ${gain}`);
+    assert.ok(Math.abs((nav.flyby?.gain ?? 0) - gain) < 0.6, `predicted ${nav.flyby?.gain}, got ${gain}`);
+});
+
+test('orbit elements count velocity relative to a moving body', () => {
+    const planet = {x: 0, y: 0, mu: 1000, vx: 5, vy: 0};
+    const moving = orbitAround(planet, {x: 100, y: 0}, {vx: 5, vy: Math.sqrt(10)});
+    const still = orbitAround({x: 0, y: 0, mu: 1000}, {x: 100, y: 0}, {vx: 0, vy: Math.sqrt(10)});
+    assert.ok(Math.abs(moving.eccentricity - still.eccentricity) < 1e-9);
+    assert.ok(moving.bound && Math.abs(moving.apoapsis - 100) < 1e-6);
 });

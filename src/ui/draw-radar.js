@@ -7,7 +7,8 @@
  */
 
 const TAU = Math.PI * 2;
-const RANGE_RINGS = [800, 1600, 2400];
+/** Rings at a third, two thirds and the whole of the sensor range. */
+const RANGE_FRACTIONS = [1 / 3, 2 / 3, 1];
 const INK = 'rgba(207, 227, 216, 0.8)';
 const GRID = 'rgba(207, 227, 216, 0.12)';
 const HOSTILE = 'rgba(255, 120, 100, 0.95)';
@@ -39,9 +40,9 @@ export function drawRadar(ctx, size, blips, sensors, state) {
     ctx.clip();
 
     ctx.strokeStyle = GRID;
-    for (const r of RANGE_RINGS) {
+    for (const fraction of RANGE_FRACTIONS) {
         ctx.beginPath();
-        ctx.arc(cx, cy, r * scale, 0, TAU);
+        ctx.arc(cx, cy, fraction * radius, 0, TAU);
         ctx.stroke();
     }
     ctx.beginPath();

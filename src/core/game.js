@@ -8,14 +8,14 @@ import {createBoard, updateContracts} from './contracts.js';
 import {updateCrates} from './crates.js';
 import {DIFFICULTIES} from './difficulty.js';
 import {updateParticles, updateTexts} from './effects.js';
-import {circularSpeedBlackHole, clocks} from './gravity.js';
+import {circularSpeedBlackHole, clocks, WORLD_SCALE} from './gravity.js';
 import {applyHazards} from './hazards.js';
 import {moveFreely} from './motion.js';
 import {pointDefense, updateProjectiles} from './projectiles.js';
 import {updateRadarSweep} from './radar.js';
 import {SECTOR_SIZE, updateOrbits, updateSectors} from './sectors.js';
 import {recordTrack} from './sensors.js';
-import {centerOf, collideShips, createShip, move, thrust, thrustToward, tickTimers} from './ship.js';
+import {centerOf, coast, collideShips, createShip, move, thrust, thrustToward, tickTimers} from './ship.js';
 import {spawnOpeningWave, updateSpawning} from './spawning.js';
 import {environmentKelvin, updateThermal} from './thermal.js';
 import {useWeapons} from './weapons.js';
@@ -32,8 +32,8 @@ import {useWeapons} from './weapons.js';
 
 const FRAME_MS = 1000 / 60;
 const PARALLAX_FIELD = 2500;
-const DEBRIS_FIELD = 5000;
-const DEBRIS_RESPAWN_FIELD = 3200;
+const DEBRIS_FIELD = 1250 * WORLD_SCALE;
+const DEBRIS_RESPAWN_FIELD = 800 * WORLD_SCALE;
 const PULSAR_SPIN = 0.04;
 /** How fast disk gas spirals in. Real viscous inflow is far slower; this keeps the disk visibly alive. */
 const DISK_DRIFT = 0.04;
@@ -49,7 +49,7 @@ const MIN_WARP_RATE = 0.5;
  * @returns {Game}
  */
 export function createGame({difficulty, rng, view, highScore}) {
-    const player = createShip(SECTOR_SIZE / 2, SECTOR_SIZE / 2 + 150, true);
+    const player = createShip(SECTOR_SIZE / 2, SECTOR_SIZE / 2 + 150 * WORLD_SCALE, true);
     /** @type {Game} */
     const game = {
         rng,
@@ -92,8 +92,37 @@ export function createGame({difficulty, rng, view, highScore}) {
     updateSectors(game, 0, 0);
     const c = centerOf(player);
     player.temp = environmentKelvin(game, c.x, c.y);
+    startInOrbit(game, player);
     spawnOpeningWave(game);
     return game;
+}
+
+/**
+ * Puts the player on a circular orbit around the star pulling hardest, so a pilot who touches nothing drifts round it
+ * rather than falling in.
+ * @param {Game} game
+ * @param {Ship} player
+ */
+function startInOrbit(game, player) {
+    const c = centerOf(player);
+    let host = null;
+    let pull = 0;
+    for (const body of game.bodies) {
+        const g = body.mu / Math.hypot(body.x - c.x, body.y - c.y) ** 2;
+        if (body.type === 'star' && g > pull) {
+            host = body;
+            pull = g;
+        }
+    }
+    if (!host) {
+        return;
+    }
+    const dx = c.x - host.x;
+    const dy = c.y - host.y;
+    const r = Math.hypot(dx, dy);
+    const speed = Math.sqrt(host.mu / r);
+    player.vx = (-dy / r) * speed;
+    player.vy = (dx / r) * speed;
 }
 
 /**
@@ -180,9 +209,11 @@ function updateShip(game, ship, controls, dt) {
     let engine;
     if (ship.isPlayer) {
         const dir = steerPlayer(game, ship, controls, dt);
-        engine = thrust(game, ship, dir.x, dir.y, controls.boost, dt);
-        if (controls.moveHeld) {
-            ship.thrusting = true;
+        if (controls.moveHeld || ship.holding) {
+            engine = thrust(game, ship, dir.x, dir.y, controls.boost, dt);
+            ship.thrusting = ship.thrusting || controls.moveHeld;
+        } else {
+            engine = coast(ship, dt);
         }
         pointDefense(game, ship);
         if (ship.hp < ship.maxHp) {
@@ -214,6 +245,9 @@ function steerPlayer(game, ship, controls, dt) {
     }
     if (controls.sensors) {
         ship.activeSensors = !ship.activeSensors;
+    }
+    if (controls.hold) {
+        ship.holding = !ship.holding;
     }
     if (controls.aimStick) {
         ship.aimAngle = Math.atan2(controls.aimStick.y, controls.aimStick.x);

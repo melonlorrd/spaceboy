@@ -30,6 +30,7 @@ const BINDINGS = [
     ['bomb', ['f', 'e', 'b'], ['KeyF', 'KeyE', 'KeyB']],
     ['radiators', ['r'], ['KeyR']],
     ['sensors', ['t'], ['KeyT']],
+    ['hold', ['g'], ['KeyG']],
     ['ack', ['c'], ['KeyC']],
     ['pause', ['p', 'escape'], ['KeyP', 'Escape']],
     ['mute', ['m'], ['KeyM']],
@@ -127,6 +128,7 @@ export function readControls(input, nowMs) {
         bomb: on('bomb'),
         radiators: input.pressed.has('radiators'),
         sensors: input.pressed.has('sensors'),
+        hold: input.pressed.has('hold'),
         ack: input.pressed.has('ack'),
     };
 }

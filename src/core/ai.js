@@ -177,7 +177,8 @@ function engage(game, ship, player, dist) {
     }
     const interval = weapon ? FIRE_INTERVAL[weapon] : FIRE_INTERVAL.pistol;
     const restraint = ship.aiClass === 'sniper' ? 0.5 : 0.7;
-    if (dist < ship.aggroRange * 0.8 && Math.floor(ship.aiTimer) % interval === 0 && game.rng() > restraint) {
+    const trigger = (1 - restraint) * game.difficulty.enemyFireRate;
+    if (dist < ship.aggroRange * 0.8 && Math.floor(ship.aiTimer) % interval === 0 && game.rng() < trigger) {
         if (weapon === 'laser') {
             ship.beamTimer = BEAM_FRAMES;
         } else {

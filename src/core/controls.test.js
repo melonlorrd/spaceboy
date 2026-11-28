@@ -19,7 +19,8 @@ test('actionForKey', async (t) => {
         ['r deploys or stows the radiators', 'r', 'KeyR', 'radiators'],
         ['t switches between radar and passive sensors', 't', 'KeyT', 'sensors'],
         ['c acknowledges alarms', 'c', 'KeyC', 'ack'],
-        ['unbound key', 'g', 'KeyG', null],
+        ['g switches between coasting and holding position', 'g', 'KeyG', 'hold'],
+        ['unbound key', 'y', 'KeyY', null],
         ['empty event', '', '', null],
     ];
     for (const [name, key, code, want] of cases) {

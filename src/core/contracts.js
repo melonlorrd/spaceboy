@@ -1,7 +1,7 @@
 // Contracts: paid jobs at named places, with deadlines kept by the universe's clock, not the pilot's.
 
 import {floatText, playSound, TEXT_ALERT, TEXT_GAIN} from './effects.js';
-import {gravityAt} from './gravity.js';
+import {gravityAt, WORLD_SCALE} from './gravity.js';
 import {orbitAround} from './navigation.js';
 import {centerOf} from './ship.js';
 
@@ -19,9 +19,9 @@ export const FIRST_OFFER = 300;
 const BETWEEN_OFFERS = 600;
 const RESULT_FRAMES = 240;
 /** Places further than this are not offered. */
-const OFFER_REACH = 6000;
+const OFFER_REACH = 3000 * WORLD_SCALE;
 /** Kills count towards a hunt only this close to its target. */
-export const HUNT_RADIUS = 2500;
+export const HUNT_RADIUS = 1000 * WORLD_SCALE;
 const ORBIT_SECONDS = 20;
 const TRANSIT_RADIUS = 900;
 /** Universe frames allowed: a minute to spare plus the trip at a third of cruise speed. */

@@ -1,7 +1,7 @@
 // Where the ship is and what it is doing: location, orbit, engine margin, hull temperature, clocks and the coast path.
 
-import {advance, clocks, gravityAt, tidalGradient} from './gravity.js';
-import {sectorOf} from './sectors.js';
+import {advance, clocks, gravityAt, tidalGradient, WORLD_SCALE} from './gravity.js';
+import {orbitState, sectorOf} from './sectors.js';
 import {centerOf, engineLimit} from './ship.js';
 import {environmentKelvin, equilibriumKelvin, radiatingArea} from './thermal.js';
 import {mouthAt, TRANSITION_FACTOR} from './wormholes.js';
@@ -13,16 +13,19 @@ import {mouthAt, TRANSITION_FACTOR} from './wormholes.js';
  * @typedef {import('../types.js').Nav} Nav
  * @typedef {import('../types.js').Conic} Conic
  * @typedef {import('../types.js').Vec} Vec
+ * @typedef {import('../types.js').Flyby} Flyby
  */
 
 /** One astronomical unit: the home planet's orbit. */
-export const AU = 583;
+export const AU = 583 * WORLD_SCALE;
 
 /** Below this pull, in px per frame^2, nothing dominates and the ship is in interstellar space. */
-const INTERSTELLAR_PULL = 0.002;
-const PREDICTION_STEPS = 80;
-const PREDICTION_STEP = 3;
+const INTERSTELLAR_PULL = 0.002 * WORLD_SCALE;
+const PREDICTION_STEPS = 240;
+const PREDICTION_STEP = 4;
 const PLANET_VICINITY = 4;
+/** A pass within this many radii of a moving planet or star counts as a flyby. */
+const ASSIST_RADII = 6;
 /** Within this fraction of periapsis distance the ship counts as at periapsis, for the Oberth hint. */
 const AT_PERIAPSIS = 0.08;
 /** Orbits rounder than this gain too little from a periapsis burn to mention. */
@@ -99,7 +102,7 @@ export function navigation(game) {
     const blackHole = reference && 'rs' in reference ? reference : null;
     const time = clocks(game, c.x, c.y, ship.vx, ship.vy);
     const place = locate(game, c, reference, pull);
-    const prediction = ship.throat ? {path: [], end: /** @type {const} */ ('wormhole')} : coastPath(game, c, ship);
+    const prediction = ship.throat ? {path: [], end: /** @type {const} */ ('wormhole'), flyby: null} : coastPath(game, c, ship);
     const orbit = reference && pull >= INTERSTELLAR_PULL ? orbitAround(reference, c, ship) : null;
     return {
         location: place.name,
@@ -123,18 +126,21 @@ export function navigation(game) {
         trajectory: prediction.path,
         trajectoryEnd: prediction.end,
         trajectoryFrames: (prediction.path.length - 1) * PREDICTION_STEP,
+        flyby: prediction.flyby,
     };
 }
 
 /**
  * The osculating Kepler orbit of a point at c with velocity v around a mass: periapsis and apoapsis distances and
  * points, period in frames, and for an escape the speed left at infinity. Black holes get the Newtonian estimate.
- * @param {{x: number, y: number, mu: number}} mass
+ * The velocity counts relative to the mass, which may itself be moving, like a planet or a black hole in a binary.
+ * @param {{x: number, y: number, mu: number, vx?: number, vy?: number}} mass
  * @param {Vec} c
- * @param {{vx: number, vy: number}} v
+ * @param {{vx: number, vy: number}} velocity
  * @returns {Conic}
  */
-export function orbitAround(mass, c, v) {
+export function orbitAround(mass, c, velocity) {
+    const v = {vx: velocity.vx - (mass.vx ?? 0), vy: velocity.vy - (mass.vy ?? 0)};
     const rx = c.x - mass.x;
     const ry = c.y - mass.y;
     const r = Math.hypot(rx, ry);
@@ -252,27 +258,72 @@ function locate(game, c, reference, pull) {
 
 /**
  * Where the ship would go with its engines off: a free fall under gravity until it crosses a horizon, hits a star or
- * planet, or reaches a wormhole mouth.
+ * planet, or reaches a wormhole mouth. Planets and binary stars and black holes move along their orbits as the path
+ * goes on, so it shows a gravity assist as it will really happen: the closest pass by a moving body, and how much
+ * faster or slower the ship leaves than it came.
  * @param {Game} game
  * @param {Vec} c
  * @param {{vx: number, vy: number}} v
- * @returns {{path: Vec[], end: Nav['trajectoryEnd']}}
+ * @returns {{path: Vec[], end: Nav['trajectoryEnd'], flyby: Flyby | null}}
  */
 function coastPath(game, c, v) {
+    const bodies = game.bodies.map((b) => (b.orbit ? {...b} : b));
+    const blackHoles = game.blackHoles.map((bh) => (bh.orbit ? {...bh} : bh));
+    const future = {...game, bodies, blackHoles};
+    /** @type {(Body | BlackHole)[]} */
+    const movers = [...bodies.filter((b) => b.orbit), ...blackHoles.filter((bh) => bh.orbit)];
     const m = {x: c.x, y: c.y, vx: v.vx, vy: v.vy};
     const path = [{x: m.x, y: m.y}];
+    /** @type {{mass: Body | BlackHole, distance: number, point: Vec} | null} */
+    let closest = null;
+    /** @type {Nav['trajectoryEnd']} */
+    let end = 'coast';
     for (let i = 0; i < PREDICTION_STEPS; i++) {
-        const captured = advance(game, m, PREDICTION_STEP);
-        path.push({x: m.x, y: m.y});
-        if (captured) {
-            return {path, end: 'horizon'};
+        for (const mover of movers) {
+            if (mover.orbit) {
+                Object.assign(mover, orbitState(mover.orbit, game.time + (i + 0.5) * PREDICTION_STEP));
+            }
         }
-        if (game.bodies.some((b) => Math.hypot(b.x - m.x, b.y - m.y) < b.radius)) {
-            return {path, end: 'impact'};
+        const captured = advance(future, m, PREDICTION_STEP);
+        path.push({x: m.x, y: m.y});
+        for (const mover of movers) {
+            const distance = Math.hypot(mover.x - m.x, mover.y - m.y);
+            if (distance < assistReach(mover) && (!closest || distance < closest.distance)) {
+                closest = {mass: mover, distance, point: {x: m.x, y: m.y}};
+            }
+        }
+        if (captured) {
+            end = 'horizon';
+            break;
+        }
+        if (bodies.some((b) => Math.hypot(b.x - m.x, b.y - m.y) < b.radius)) {
+            end = 'impact';
+            break;
         }
         if (game.wormholes.some((w) => Math.hypot(w.x - m.x, w.y - m.y) < w.throatRadius * TRANSITION_FACTOR)) {
-            return {path, end: 'wormhole'};
+            end = 'wormhole';
+            break;
         }
     }
-    return {path, end: 'coast'};
+    const crashed = closest && end === 'impact' && Math.hypot(closest.mass.x - m.x, closest.mass.y - m.y) < assistReach(closest.mass);
+    const left = closest && !crashed && end !== 'horizon' && Math.hypot(closest.mass.x - m.x, closest.mass.y - m.y) > closest.distance * 2;
+    const flyby =
+        closest && left
+            ? {
+                  name: closest.mass.name,
+                  point: closest.point,
+                  distance: closest.distance,
+                  radius: 'rs' in closest.mass ? closest.mass.rs : closest.mass.radius,
+                  gain: Math.hypot(m.vx, m.vy) - Math.hypot(v.vx, v.vy),
+              }
+            : null;
+    return {path, end, flyby};
+}
+
+/**
+ * How close a pass by a moving body counts as a flyby: a few planet radii, or a black hole's tidal zone.
+ * @param {Body | BlackHole} mass
+ */
+function assistReach(mass) {
+    return 'rs' in mass ? mass.rs * 60 : mass.radius * ASSIST_RADII;
 }

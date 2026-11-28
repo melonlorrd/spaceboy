@@ -55,7 +55,7 @@ test('the home sector has the starting system', () => {
         ['SOL PRIME', 'TERRA NOVA', 'KRONOS IX'],
     );
     assert.equal(home.wormholes[0].id, 'alpha');
-    assert.equal(home.asteroids.length, 14);
+    assert.equal(home.asteroids.length, 40);
     assert.equal(game.sectors.get('1,1')?.blackHoles[0].name, 'GARGANTUA SINGULARITY');
     assert.equal(game.sectors.get('1,-1')?.wormholes[0].id, 'omega');
 });

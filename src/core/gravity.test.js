@@ -9,11 +9,15 @@ import {
     circularSpeedBlackHole,
     frameDragging,
     gravityAt,
+    INFLUENCE_FADE_END,
+    INFLUENCE_FADE_START,
+    influence,
     insideHorizon,
     MU_SUN,
     muOf,
     schwarzschildRadius,
     tidalGradient,
+    WORLD_SCALE,
 } from './gravity.js';
 
 /** A game holding only the given bodies and black holes. */
@@ -34,7 +38,19 @@ function star(mass, radius = 40) {
  */
 function hole(mass, spin = 0) {
     const rs = schwarzschildRadius(mass);
-    return /** @type {any} */ ({x: 0, y: 0, mass, mu: muOf(mass), rs, spin, shadowRadius: 2.598 * rs, isco: 3 * rs});
+    return /** @type {any} */ ({
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        orbit: null,
+        mass,
+        mu: muOf(mass),
+        rs,
+        spin,
+        shadowRadius: 2.598 * rs,
+        isco: 3 * rs,
+    });
 }
 
 test('schwarzschildRadius is 2GM / c^2', async (t) => {
@@ -48,7 +64,7 @@ test('schwarzschildRadius is 2GM / c^2', async (t) => {
             assert.ok(Math.abs(schwarzschildRadius(mass) - want) < 1e-12);
         });
     }
-    assert.ok(Math.abs(schwarzschildRadius(25) - 20.41) < 0.01, 'a 25 solar mass hole has a 20 px horizon');
+    assert.ok(Math.abs(schwarzschildRadius(25) - 20.41 * WORLD_SCALE) < 0.05, 'a 25 solar mass hole has an 80 px horizon');
 });
 
 test('gravityAt follows the inverse-square law outside a star and falls linearly inside it', async (t) => {
@@ -212,6 +228,21 @@ test('nothing skips over a horizon, however fast it moves', async (t) => {
                 captured = advance(game, m, 1);
             }
             assert.equal(captured, bh);
+        });
+    }
+});
+
+test('influence keeps a mass at full pull inside its sphere of influence and fades it to nothing beyond', async (t) => {
+    const cases = [
+        ['close in', 0, 1],
+        ['at the fade start', INFLUENCE_FADE_START, 1],
+        ['half way', (INFLUENCE_FADE_START + INFLUENCE_FADE_END) / 2, 0.5],
+        ['at the fade end', INFLUENCE_FADE_END, 0],
+        ['far away', INFLUENCE_FADE_END * 3, 0],
+    ];
+    for (const [name, r, want] of cases) {
+        await t.test(name, () => {
+            assert.ok(Math.abs(influence(r) - want) < 1e-9);
         });
     }
 });

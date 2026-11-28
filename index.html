@@ -29,7 +29,7 @@
             </div>
             <div class="row vel"><span class="label">VEL</span><span id="speed-val" class="readout">0.000 c</span></div>
             <div class="row"><span id="weapon-name" class="readout">PISTOL</span><span><span class="label">BMB</span> <span id="bomb-count" class="readout">5</span></span></div>
-            <div class="row"><span id="radiator-state" class="tag">RAD STOWED</span><span id="sensor-state" class="tag">RADAR ACTIVE</span></div>
+            <div class="row"><span id="radiator-state" class="tag">RAD STOWED</span><span id="flight-state" class="tag">COAST</span><span id="sensor-state" class="tag">RADAR ACTIVE</span></div>
             <div class="systems">
                 <span class="sys" id="sys-0">ENG</span><span class="sys" id="sys-1">SNS</span><span class="sys" id="sys-2">RAD</span><span class="sys" id="sys-3">RCT</span><span class="sys" id="sys-4">WPN</span>
             </div>
@@ -61,6 +61,7 @@
             <div class="nav-row" id="nav-twr" style="display: none"></div>
             <div class="nav-row" id="nav-orbit" style="display: none"></div>
             <div class="nav-row hint" id="nav-oberth" style="display: none"></div>
+            <div class="nav-row hint" id="nav-flyby" style="display: none"></div>
             <div class="nav-row clocks" id="nav-clocks" style="display: none"><span id="nav-ship-clock"></span><span id="nav-universe-clock"></span><span id="nav-clock-rate"></span></div>
             <div class="nav-row summary" id="nav-summary"></div>
             <div class="contract" id="contract-box" style="display: none">
@@ -91,6 +92,7 @@
     <div id="mobile-actions" style="display: none;">
         <button type="button" id="rad-btn" class="mob-btn" tabindex="-1">RAD</button>
         <button type="button" id="sns-btn" class="mob-btn" tabindex="-1">SNS</button>
+        <button type="button" id="flt-btn" class="mob-btn" tabindex="-1">FLT</button>
         <button type="button" id="swp-btn" class="mob-btn" tabindex="-1">SWP</button>
         <button type="button" id="bmb-btn" class="mob-btn" tabindex="-1">BMB</button>
     </div>
@@ -117,6 +119,7 @@
                     <li><span class="highlight">W A S D</span> or <span class="highlight">Arrow keys</span>: thrust (arrows also aim)</li>
                     <li><span class="highlight">Mouse</span> or <span class="highlight">Space / Enter / J</span>: aim and fire; hold for the laser</li>
                     <li><span class="highlight">Shift</span>: afterburner, paid for in delta-v</li>
+                    <li>Let go and the engines rest: you coast and fall under gravity. <span class="highlight">G</span>: hold position instead</li>
                     <li><span class="highlight">R</span>: radiators &middot; <span class="highlight">T</span>: radar or passive IR &middot; <span class="highlight">C</span>: acknowledge alarm</li>
                     <li><span class="highlight">Q / X</span>, <span class="highlight">1 / 2</span> or <span class="highlight">scroll</span>: swap weapons &middot; <span class="highlight">F / E</span>: bomb</li>
                     <li><span class="highlight">P / Esc</span>: pause &middot; <span class="highlight">M</span>: mute</li>

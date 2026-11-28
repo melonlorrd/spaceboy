@@ -10,6 +10,7 @@ import {shoot} from './weapons.js';
 /** @param {import('../types.js').Game} game */
 function emptySpace(game) {
     Object.assign(game, {bodies: [], blackHoles: [], wormholes: [], asteroids: []});
+    Object.assign(game.ships[0], {vx: 0, vy: 0});
     return game;
 }
 
@@ -92,12 +93,13 @@ test('a shot fired at the lead pip hits a target crossing at a steady speed', as
 
 test('shotPath falls towards the sun and stops where it hits', () => {
     const game = testGame();
-    const p = game.ships[0];
+    const p = Object.assign(game.ships[0], {vx: 0, vy: 0});
     const sun = game.bodies.find((b) => b.name === 'SOL PRIME');
     assert.ok(sun);
     game.bodies = [sun];
     game.asteroids = [];
-    p.aimAngle = Math.atan2(sun.y - p.y, sun.x - p.x);
+    Object.assign(p, {x: sun.x + sun.radius + 400 - 19, y: sun.y - 19});
+    p.aimAngle = Math.PI;
     const into = shotPath(game, p);
     assert.equal(into.end, 'impact');
     p.aimAngle += Math.PI;

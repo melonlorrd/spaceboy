@@ -54,6 +54,7 @@ test('harder levels bring enemies that hit harder, aim better, notice sooner, wi
     const {easy, medium, hard} = DIFFICULTIES;
     assert.ok(easy.enemyDamage < medium.enemyDamage && medium.enemyDamage < hard.enemyDamage);
     assert.ok(easy.enemyAimError > medium.enemyAimError && medium.enemyAimError > hard.enemyAimError);
+    assert.ok(easy.enemyFireRate < medium.enemyFireRate && medium.enemyFireRate < hard.enemyFireRate);
     assert.ok(easy.enemyAwareness < medium.enemyAwareness && medium.enemyAwareness < hard.enemyAwareness);
     assert.ok(easy.hullRepair > medium.hullRepair && medium.hullRepair > hard.hullRepair);
 });

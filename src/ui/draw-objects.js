@@ -1,5 +1,6 @@
 // Drawing asteroids, cargo containers, shots, particles and floating text.
 
+import {ABLATION_K} from '../core/asteroids.js';
 import {FRAGMENT_GLOW_K} from '../core/effects.js';
 import {asteroidRelief, exposureFor, shadeAsteroid} from '../core/surfaces.js';
 import {paintPixels, snapLights} from './sprites.js';
@@ -19,6 +20,8 @@ const TAU = Math.PI * 2;
 const FONT = '"Iosevka Charon", monospace';
 const LIGHT_STEPS = 32;
 const MOLTEN_STRETCH = 1.15;
+/** Rock starts to glow dull red about here, and is white hot by the time it boils. */
+const MELT_K = 1100;
 /** Stencilled markings on each cargo container. */
 /** @type {Record<CrateKind, string>} */
 const STENCILS = {durability: 'REPAIR', deflector: 'DEFL', bomb: 'ORD', smg: 'SMG', laser: 'LSR', torpedo: 'TORP', pistol: ''};
@@ -32,9 +35,10 @@ const STENCILS = {durability: 'REPAIR', deflector: 'DEFL', bomb: 'ORD', smg: 'SM
  * @param {Sprites} sprites
  */
 export function drawAsteroid(ctx, ast, light, sprites) {
-    const relief = sprites.remember(`relief:${ast.id}:${ast.radius}`, () => asteroidRelief(ast));
+    const relief = sprites.remember(`relief:${ast.id}:${Math.round(ast.radius)}`, () => asteroidRelief(ast));
     const stretch = ast.stretch?.ratio ?? 1;
-    const molten = stretch > MOLTEN_STRETCH ? Math.min(1, (stretch - MOLTEN_STRETCH) / 1.5) : 0;
+    const tidal = stretch > MOLTEN_STRETCH ? Math.min(1, (stretch - MOLTEN_STRETCH) / 1.5) : 0;
+    const molten = Math.max(tidal, Math.min(1, (ast.temp - MELT_K) / (ABLATION_K - MELT_K)));
     const meltLevel = Math.round(molten * 4);
     const lit = snapLights(light.sources, TAU / LIGHT_STEPS, ast.angle);
     const sprite = sprites.get(`ast:${ast.id}`, `${lit.key}:${meltLevel}`, relief.size, relief.size, (s) =>

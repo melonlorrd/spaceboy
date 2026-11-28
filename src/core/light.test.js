@@ -3,6 +3,7 @@ import {test} from 'node:test';
 
 import {testGame} from '../testing.js';
 import {shadowOf, starlight} from './light.js';
+import {AU} from './navigation.js';
 
 /** The home star alone, with one planet placed where a test wants it. */
 function homeStar() {
@@ -16,10 +17,10 @@ function homeStar() {
 
 test('starlight is 1 at the home planet and falls as the inverse square', async (t) => {
     const cases = [
-        ['one AU', 583, 1],
-        ['half an AU', 291.5, 4],
-        ['two AU', 1166, 0.25],
-        ['ten AU', 5830, 0.01],
+        ['one AU', AU, 1],
+        ['half an AU', AU / 2, 4],
+        ['two AU', AU * 2, 0.25],
+        ['ten AU', AU * 10, 0.01],
     ];
     for (const [name, dist, want] of cases) {
         await t.test(name, () => {
@@ -51,10 +52,10 @@ test('a planet casts a shadow behind it, soft at the edge', async (t) => {
     for (const [name, offset, want] of cases) {
         await t.test(name, () => {
             const {game, sun, terra} = homeStar();
-            Object.assign(terra, {x: sun.x + 500, y: sun.y});
+            Object.assign(terra, {x: sun.x + AU, y: sun.y});
             game.bodies.push(terra);
-            // The line from the star to a point 800 px out passes the planet, 500 px out, at 5/8 of the point's offset.
-            const shadow = shadowOf(game, sun, sun.x + 800, sun.y + offset * terra.radius * 1.6, null);
+            // The line from the star to a point 1.6 AU out passes the planet, 1 AU out, at 5/8 of the point's offset.
+            const shadow = shadowOf(game, sun, sun.x + AU * 1.6, sun.y + offset * terra.radius * 1.6, null);
             assert.ok(Math.abs(shadow - want) < 0.05, `${shadow}`);
         });
     }
@@ -62,12 +63,12 @@ test('a planet casts a shadow behind it, soft at the edge', async (t) => {
 
 test('a planet does not shadow points in front of it, or itself', () => {
     const {game, sun, terra} = homeStar();
-    Object.assign(terra, {x: sun.x + 500, y: sun.y});
+    Object.assign(terra, {x: sun.x + AU, y: sun.y});
     game.bodies.push(terra);
-    assert.equal(shadowOf(game, sun, sun.x + 300, sun.y, null), 0, 'between the star and the planet');
+    assert.equal(shadowOf(game, sun, sun.x + AU / 2, sun.y, null), 0, 'between the star and the planet');
     assert.equal(shadowOf(game, sun, terra.x, terra.y, null), 0, 'at the planet itself');
-    assert.equal(shadowOf(game, sun, sun.x + 800, sun.y, terra), 0, 'ignored body');
-    assert.equal(starlight(game, sun.x + 800, sun.y).intensity, 0, 'no light reaches the shadow');
+    assert.equal(shadowOf(game, sun, sun.x + AU * 1.6, sun.y, terra), 0, 'ignored body');
+    assert.equal(starlight(game, sun.x + AU * 1.6, sun.y).intensity, 0, 'no light reaches the shadow');
 });
 
 test('starlight keeps the two brightest stars apart, brightest first', () => {

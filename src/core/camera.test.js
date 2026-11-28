@@ -38,7 +38,7 @@ test('screenToWorld', async (t) => {
 
 test('the camera settles on the player', () => {
     const game = testGame();
-    const p = game.ships[0];
+    const p = Object.assign(game.ships[0], {vx: 0, vy: 0});
     for (let i = 0; i < 200; i++) {
         followPlayer(game, 1);
     }

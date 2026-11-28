@@ -88,6 +88,7 @@ export function hudView(game, nav = navigation(game), aim = targeting(game), ala
         bombs: String(p.bombs),
         radiators: p.radiators ? 'RAD DEPLOYED' : 'RAD STOWED',
         sensors: p.activeSensors ? 'RADAR ACTIVE' : 'PASSIVE IR',
+        flight: p.holding ? 'HOLD' : 'COAST',
         systems: SYSTEM_LABELS.map(([key, name]) => ({name, state: systemState(p.systems[key])})),
         status: p.deflector && p.deflectorTimer > 0 ? `DEFLECTOR ${Math.ceil(p.deflectorTimer / FRAMES_PER_SECOND)} s` : null,
         score: String(game.score),
@@ -99,6 +100,7 @@ export function hudView(game, nav = navigation(game), aim = targeting(game), ala
         twr: showTwr ? `TWR ${nav.twr.toFixed(2)}` : null,
         orbit: orbitText(nav, inUnits),
         oberth: nav.oberth > 1.05 ? `AT PERIAPSIS, A BURN HERE GAINS x${nav.oberth.toFixed(1)} THE ENERGY` : null,
+        flyby: flybyText(nav),
         shipClock: showClocks ? `SHIP ${clock(nav.shipTime)}` : null,
         universeClock: showClocks ? `UNIV ${clock(nav.universeTime)}` : null,
         clockRate: showClocks ? `RATE x${nav.clockRate.toFixed(3)}` : null,
@@ -180,6 +182,19 @@ function orbitText(nav, inUnits) {
     const seconds = orbit.period / FRAMES_PER_SECOND;
     const period = seconds < 120 ? `${Math.round(seconds)} s` : `${(seconds / 60).toFixed(1)} min`;
     return `Pe ${inUnits(orbit.periapsis)} Ap ${inUnits(orbit.apoapsis)} T ${period}`;
+}
+
+/**
+ * The gravity assist the coast path is set up for: who, how close in their own radii, and the speed it gains or loses.
+ * @param {Nav} nav
+ */
+function flybyText(nav) {
+    const f = nav.flyby;
+    if (!f) {
+        return null;
+    }
+    const gain = f.gain / C;
+    return `FLYBY ${f.name} AT ${(f.distance / f.radius).toFixed(1)} R: ${gain >= 0 ? '+' : ''}${gain.toFixed(3)} c`;
 }
 
 /**

@@ -16,6 +16,7 @@ import {createShip} from './ship.js';
 /** @param {import('../types.js').Game} game */
 function emptySpace(game) {
     Object.assign(game, {bodies: [], blackHoles: [], wormholes: [], asteroids: []});
+    Object.assign(game.ships[0], {vx: 0, vy: 0});
     return game;
 }
 

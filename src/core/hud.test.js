@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
 import {testGame} from '../testing.js';
+import {C} from './gravity.js';
 import {formatHighScore, hudView, parseHighScore, percent, systemState} from './hud.js';
 import {createShip} from './ship.js';
 
@@ -57,7 +58,7 @@ test('hudView', async (t) => {
             () => {},
             {
                 hull: '100%',
-                deltaV: '0.57 c',
+                deltaV: '0.22 c',
                 speed: '0.000 c',
                 weapons: '> PISTOL | EMPTY',
                 bombs: '5',
@@ -85,7 +86,7 @@ test('hudView', async (t) => {
             (g) => Object.assign(g.ships[0], {weapons: ['laser', null], laserLocked: true}),
             {weapons: '> LASER HOT | EMPTY'},
         ],
-        ['speed as a fraction of light speed', (g) => Object.assign(g.ships[0], {vx: 21, vy: 28}), {speed: '0.500 c'}],
+        ['speed as a fraction of light speed', (g) => Object.assign(g.ships[0], {vx: C * 0.3, vy: C * 0.4}), {speed: '0.500 c'}],
         ['deflector rounds seconds up', (g) => Object.assign(g.ships[0], {deflector: true, deflectorTimer: 61}), {status: 'DEFLECTOR 2 s'}],
         ['expired deflector shows nothing', (g) => Object.assign(g.ships[0], {deflector: true, deflectorTimer: 0}), {status: null}],
         ['dead player shows 0%', (g) => Object.assign(g.ships[0], {hp: -30}), {hull: '0%', hullLevel: 'warning'}],
@@ -102,7 +103,7 @@ test('hudView', async (t) => {
     for (const [name, change, want] of cases) {
         await t.test(name, () => {
             const game = testGame({highScore: 900});
-            game.ships = [game.ships[0]];
+            game.ships = [Object.assign(game.ships[0], {vx: 0, vy: 0})];
             change(game);
             const view = hudView(game);
             for (const [field, value] of Object.entries(want)) {
@@ -117,14 +118,11 @@ test('hudView shows engine margin, clocks and orbits only when they matter', () 
     game.ships = [game.ships[0]];
     const home = hudView(game);
     assert.equal(home.twr, null);
-    assert.match(
-        home.navSummary,
-        /^TWR [\d.]+ · CLOCK x[\d.]+ · NO STABLE ORBIT$/,
-        'the hull is warm at home, so it shows in full instead',
-    );
+    assert.match(home.navSummary, /^TWR [\d.]+ · CLOCK x[\d.]+$/, 'the hull is warm at home, so it shows in full instead');
+    assert.match(home.orbit ?? '', /^Pe /, 'the game starts on an orbit round the Sun');
     const hole = game.sectors.get('1,1')?.blackHoles[0];
     assert.ok(hole);
-    Object.assign(game.ships[0], {x: hole.x + 150 - 19, y: hole.y - 19});
+    Object.assign(game.ships[0], {x: hole.x + hole.rs * 7.5 - 19, y: hole.y - 19, vx: 0, vy: 0});
     const deep = hudView(game);
     assert.match(deep.twr ?? '', /^TWR 0\./);
     assert.match(deep.shipClock ?? '', /^SHIP /);
@@ -147,14 +145,14 @@ test('hudView puts the loudest alarm first and counts the rest', () => {
 
 test('hudView describes the locked target', () => {
     const game = testGame();
-    const player = game.ships[0];
+    const player = Object.assign(game.ships[0], {vx: 0, vy: 0});
     const enemy = createShip(player.x + 300, player.y, false, 'sniper');
     enemy.vx = -7;
     game.ships = [player, enemy];
     player.aimAngle = 0;
     const view = hudView(game);
     assert.equal(view.target?.name, 'SNIPER');
-    assert.match(view.target?.closing ?? '', /^Vc \+0\.100 c$/);
+    assert.match(view.target?.closing ?? '', /^Vc \+0\.025 c$/);
     assert.match(view.target?.closest ?? '', /^TCA 0\.7 s$/);
     assert.equal(view.target?.hull, 1);
 });

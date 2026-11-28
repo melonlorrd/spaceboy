@@ -2,7 +2,7 @@
 // works through the hull temperature, in thermal.js.
 
 import {burst, explode, floatText, playSound, TEXT_ALERT, TEXT_GAIN, TEXT_INFO, tidalDisruption} from './effects.js';
-import {tidalGradient} from './gravity.js';
+import {tidalGradient, WORLD_SCALE} from './gravity.js';
 import {updateSectors} from './sectors.js';
 import {centerOf, damageShip, isGhost, isShielded} from './ship.js';
 import {throatTide} from './wormholes.js';
@@ -23,7 +23,7 @@ const STRESS_PER_STRETCH = 0.5;
 const SHIELD_FACTOR = 0.4;
 const PULSAR_BEAM_HALF_WIDTH = 0.12;
 const PULSAR_BEAM_DAMAGE = 1.6;
-export const PULSAR_BEAM_FULL_STRENGTH = 400;
+export const PULSAR_BEAM_FULL_STRENGTH = 400 * WORLD_SCALE;
 const SINGULARITY_BOUNTY = 3000;
 const INCINERATION_BOUNTY = 1500;
 

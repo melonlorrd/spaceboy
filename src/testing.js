@@ -54,6 +54,7 @@ export function idleControls(overrides = {}) {
         bomb: false,
         radiators: false,
         sensors: false,
+        hold: false,
         ack: false,
         ...overrides,
     };

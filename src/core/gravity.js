@@ -7,10 +7,23 @@
  * @typedef {{x: number, y: number, vx: number, vy: number}} Mover
  */
 
+/**
+ * How big the universe is drawn around Spaceboy: every celestial length is this many times its original size. Gravity
+ * grows as its cube and light speed in proportion, so orbits keep their periods, and temperatures, tides and clocks
+ * read the same at the same place in a system.
+ */
+export const WORLD_SCALE = 4;
 /** GM of one solar mass in px^3 per frame^2, chosen so the home planet orbits in about half a minute. */
-export const MU_SUN = 2000;
-/** The speed of light in px per frame, chosen so a 25 solar mass black hole has a 20 px horizon. */
-export const C = 70;
+export const MU_SUN = 2000 * WORLD_SCALE ** 3;
+/** The speed of light in px per frame, chosen so a 25 solar mass black hole has an 80 px horizon. */
+export const C = 70 * WORLD_SCALE;
+/**
+ * A mass's sphere of influence: its pull fades out between these distances. Real stars are light years apart and a
+ * neighbour's pull falls on a star and its planets alike; here stars sit a sector apart on fixed positions, so without
+ * this a neighbour would drag a whole system's orbits apart.
+ */
+export const INFLUENCE_FADE_START = 1200 * WORLD_SCALE;
+export const INFLUENCE_FADE_END = 1700 * WORLD_SCALE;
 
 const ETA = 0.05;
 const MAX_SUBSTEPS = 64;
@@ -51,7 +64,7 @@ export function gravityAt(game, x, y, vx, vy) {
             continue;
         }
         // Inside a uniform sphere the pull falls linearly to zero at the centre.
-        const a = r >= body.radius ? body.mu / (r * r) : (body.mu * r) / body.radius ** 3;
+        const a = (r >= body.radius ? body.mu / (r * r) : (body.mu * r) / body.radius ** 3) * influence(r);
         ax += (dx / r) * a;
         ay += (dy / r) * a;
         const reach = Math.max(r, body.radius);
@@ -65,13 +78,28 @@ export function gravityAt(game, x, y, vx, vy) {
             continue;
         }
         const gap = Math.max(r - bh.rs, bh.rs * MIN_GAP);
-        const a = bh.mu / (gap * gap);
-        const omega = frameDragging(bh, r);
-        ax += (dx / r) * a + omega * vy;
-        ay += (dy / r) * a - omega * vx;
+        const a = (bh.mu / (gap * gap)) * influence(r);
+        const omega = frameDragging(bh, r) * influence(r);
+        ax += (dx / r) * a + omega * (vy - bh.vy);
+        ay += (dy / r) * a - omega * (vx - bh.vx);
         dynTime = Math.min(dynTime, Math.sqrt((gap * gap * r) / bh.mu));
     }
     return {x: ax, y: ay, dynTime};
+}
+
+/**
+ * How much of a mass's pull reaches distance r: all of it within its sphere of influence, fading smoothly to none.
+ * @param {number} r
+ */
+export function influence(r) {
+    if (r <= INFLUENCE_FADE_START) {
+        return 1;
+    }
+    if (r >= INFLUENCE_FADE_END) {
+        return 0;
+    }
+    const t = (r - INFLUENCE_FADE_START) / (INFLUENCE_FADE_END - INFLUENCE_FADE_START);
+    return 1 - t * t * (3 - 2 * t);
 }
 
 /**
@@ -194,13 +222,13 @@ export function tidalGradient(game, x, y) {
         const dx = body.x - x;
         const dy = body.y - y;
         const r = Math.max(Math.hypot(dx, dy), body.radius);
-        consider(dx, dy, (2 * body.mu) / r ** 3);
+        consider(dx, dy, ((2 * body.mu) / r ** 3) * influence(r));
     }
     for (const bh of game.blackHoles) {
         const dx = bh.x - x;
         const dy = bh.y - y;
         const gap = Math.max(Math.hypot(dx, dy) - bh.rs, bh.rs * MIN_GAP);
-        consider(dx, dy, (2 * bh.mu) / gap ** 3);
+        consider(dx, dy, ((2 * bh.mu) / gap ** 3) * influence(Math.hypot(dx, dy)));
     }
     return {gradient, angle};
 }

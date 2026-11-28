@@ -1,6 +1,6 @@
 // Sensors: how brightly a ship shows up in infrared, how far away it can be seen, and the light delay of what is seen.
 
-import {C} from './gravity.js';
+import {C, WORLD_SCALE} from './gravity.js';
 import {radiatingArea} from './thermal.js';
 
 /**
@@ -10,7 +10,7 @@ import {radiatingArea} from './thermal.js';
  */
 
 /** How far a powered radar set sees, in px, with healthy sensors. */
-export const RADAR_RANGE = 2600;
+export const RADAR_RANGE = 1300 * WORLD_SCALE;
 /** A transmitting radar gives the ship away to anyone this close, far beyond its own heat signature. */
 export const EMISSION_RANGE = 650;
 /** Distance at which a signature of 1 is seen; range grows as its square root, since flux falls as 1 / d^2. */

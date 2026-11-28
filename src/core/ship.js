@@ -15,15 +15,15 @@ import {moveBox} from './motion.js';
 
 const SHIP_SIZE = 38;
 
-const CRUISE_SPEED = 6.8;
-const BOOST_SPEED = 10.9;
+const CRUISE_SPEED = 9;
+const BOOST_SPEED = 15;
 /** The engines' push in px per frame^2 without the afterburner. */
-export const MAX_ACCEL = 0.6;
-const BOOST_ACCEL = 1;
+export const MAX_ACCEL = 0.8;
+const BOOST_ACCEL = 1.3;
 const RESPONSE_FRAMES = 6;
 const VISIBLE_THRUST = 0.03;
 /** Power spent per px/frame of velocity change the afterburner delivers: energy is paid for delta-v, not for speed. */
-export const BOOST_COST_PER_DV = 2.5;
+export const BOOST_COST_PER_DV = 1.6;
 /** After running the tank dry, the afterburner relights only once power is back to this level. */
 export const BOOST_RESTART = 25;
 /** Waste heat the afterburner dumps into the hull, in kelvin per px/frame of delta-v. */
@@ -99,6 +99,7 @@ export function createShip(x, y, isPlayer, aiClass = 'grunt') {
         engineHeat: 0,
         temp: 300,
         radiators: false,
+        holding: false,
         laserLocked: false,
         activeSensors: isPlayer,
         systems: {engine: 1, sensors: 1, radiators: 1, reactor: 1, weapons: 1},
@@ -271,6 +272,21 @@ export function tickTimers(ship, dt) {
         ship.systems[key] = Math.min(1, ship.systems[key] + SYSTEM_REPAIR * dt);
     }
     ship.beam = false;
+}
+
+/**
+ * Engines off: the ship coasts in free fall, the engine bell cools, and the reactor recharges.
+ * @param {Ship} ship
+ * @param {number} dt
+ * @returns {Vec}
+ */
+export function coast(ship, dt) {
+    ship.thrusting = false;
+    ship.boosting = false;
+    ship.burn = {main: 0, reverse: 0, lateral: 0};
+    ship.engineHeat = Math.max(0, ship.engineHeat - 0.008 * dt);
+    ship.fuel = Math.min(ship.maxFuel, ship.fuel + FUEL_REGEN * (0.25 + 0.75 * ship.systems.reactor) * dt);
+    return {x: 0, y: 0};
 }
 
 /**

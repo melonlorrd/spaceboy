@@ -2,6 +2,7 @@
 // noise seeded by each object's name, baked into sprites, and only redrawn when they turn or the light moves.
 
 import {blackbodyColor} from '../core/blackbody.js';
+import {WORLD_SCALE} from '../core/gravity.js';
 import {ATMOSPHERE_REACH, planetSurface, renderPlanet, renderRings, renderStar} from '../core/surfaces.js';
 import {TRANSITION_FACTOR} from '../core/wormholes.js';
 import {paintPixels, snapLights} from './sprites.js';
@@ -18,7 +19,7 @@ import {paintPixels, snapLights} from './sprites.js';
 const TAU = Math.PI * 2;
 const TRANSPARENT = 'rgba(0, 0, 0, 0)';
 const HEAT_HAZE_ALPHA = 0.35;
-const PULSAR_BEAM_LENGTH = 1400;
+const PULSAR_BEAM_LENGTH = 1400 * WORLD_SCALE;
 /** Matches the half-width of the beam that does damage in core/hazards.js. */
 const PULSAR_BEAM_HALF_ANGLE = 0.12;
 const EMBEDDING_RINGS = 6;
@@ -28,7 +29,10 @@ const DISK_OPACITY = 0.75;
 const ROTATION_STEP = (Math.PI * 2) / 256;
 const LIGHT_STEP = 0.02;
 /** The longest a star's photosphere sprite gets; bigger stars are drawn scaled up. */
-const MAX_STAR_SPRITE = 160;
+const MAX_STAR_SPRITE = 256;
+/** Planet and ring sprites are rendered no larger than this and drawn scaled up, to keep big worlds cheap. */
+const MAX_PLANET_SPRITE = 240;
+const MAX_RING_SPRITE = 420;
 
 /**
  * @param {CanvasRenderingContext2D} ctx
@@ -414,26 +418,42 @@ function drawPlanet(ctx, body, light, sprites) {
     const lit = snapLights(light.sources, LIGHT_STEP, 0);
     const brightest = lit.lights[0] ?? {angle: light.angle, intensity: 0, kelvin: 5772};
     const ringed = body.ringOuter > 0;
-    const ringSize = Math.ceil(body.ringOuter) * 2;
+    const ringScale = Math.min(1, MAX_RING_SPRITE / (Math.ceil(body.ringOuter) * 2));
+    const ringBody = scaledBody(body, ringScale);
+    const ringSize = Math.ceil(ringBody.ringOuter) * 2;
+    const ringDrawn = ringSize / ringScale;
     const ringKey = lit.key;
     const ringOptions = {light: brightest.angle, intensity: light.intensity};
     if (ringed) {
         const back = sprites.get(`rings-back:${body.name}`, ringKey, ringSize, ringSize, (s) =>
-            paintPixels(s, (pixels) => renderRings(pixels, blank(ringSize), body, ringOptions)),
+            paintPixels(s, (pixels) => renderRings(pixels, blank(ringSize), ringBody, ringOptions)),
         );
-        ctx.drawImage(back.canvas, body.x - ringSize / 2, body.y - ringSize / 2);
+        ctx.drawImage(back.canvas, body.x - ringDrawn / 2, body.y - ringDrawn / 2, ringDrawn, ringDrawn);
     }
-    const size = Math.ceil(body.radius * ATMOSPHERE_REACH) * 2;
+    const planetScale = Math.min(1, MAX_PLANET_SPRITE / (Math.ceil(body.radius * ATMOSPHERE_REACH) * 2));
+    const planetBody = scaledBody(body, planetScale);
+    const size = Math.ceil(planetBody.radius * ATMOSPHERE_REACH) * 2;
+    const drawn = size / planetScale;
     const disc = sprites.get(`planet:${body.name}`, `${turn}:${ringKey}`, size, size, (s) =>
-        paintPixels(s, (pixels) => renderPlanet(pixels, surface, body, {rotation: turn * ROTATION_STEP, lights: lit.lights})),
+        paintPixels(s, (pixels) => renderPlanet(pixels, surface, planetBody, {rotation: turn * ROTATION_STEP, lights: lit.lights})),
     );
-    ctx.drawImage(disc.canvas, body.x - size / 2, body.y - size / 2);
+    ctx.drawImage(disc.canvas, body.x - drawn / 2, body.y - drawn / 2, drawn, drawn);
     if (ringed) {
         const front = sprites.get(`rings-front:${body.name}`, ringKey, ringSize, ringSize, (s) =>
-            paintPixels(s, (pixels) => renderRings(blank(ringSize), pixels, body, ringOptions)),
+            paintPixels(s, (pixels) => renderRings(blank(ringSize), pixels, ringBody, ringOptions)),
         );
-        ctx.drawImage(front.canvas, body.x - ringSize / 2, body.y - ringSize / 2);
+        ctx.drawImage(front.canvas, body.x - ringDrawn / 2, body.y - ringDrawn / 2, ringDrawn, ringDrawn);
     }
+}
+
+/**
+ * A copy of a planet with its radius and rings shrunk by scale, for rendering a smaller sprite.
+ * @param {Body} body
+ * @param {number} scale
+ * @returns {Body}
+ */
+function scaledBody(body, scale) {
+    return {...body, radius: body.radius * scale, ringInner: body.ringInner * scale, ringOuter: body.ringOuter * scale};
 }
 
 /**

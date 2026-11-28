@@ -13,6 +13,8 @@ const REFERENCE_POWER = (5772 ** 4 * 46 ** 2) / 583 ** 2;
 const DEFAULT_ANGLE = (-3 * Math.PI) / 4;
 /** Fraction of a planet's radius over which its shadow softens, standing in for the penumbra. */
 const PENUMBRA = 0.12;
+/** The cosmic microwave background. */
+export const SPACE_KELVIN = 2.725;
 /** Surfaces are lit by this many of the brightest stars. */
 const MAX_SOURCES = 2;
 
@@ -49,6 +51,17 @@ export function starlight(game, x, y, ignore = null) {
     }
     sources.sort((a, b) => b.intensity - a.intensity);
     return {angle: sources[0]?.angle ?? DEFAULT_ANGLE, intensity, flux, sources: sources.slice(0, MAX_SOURCES)};
+}
+
+/**
+ * The temperature something with no heat of its own settles at, where it radiates as much as it absorbs from every
+ * unshadowed star and the 2.7 K cosmic background: T^4 = T_cmb^4 + sum(T_star^4 R^2 / 4 d^2).
+ * @param {Game} game
+ * @param {number} x
+ * @param {number} y
+ */
+export function environmentKelvin(game, x, y) {
+    return (SPACE_KELVIN ** 4 + starlight(game, x, y).flux) ** 0.25;
 }
 
 /**

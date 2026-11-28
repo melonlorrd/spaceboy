@@ -81,7 +81,7 @@ export function drawWorld(ctx, game, nav, aim, hud, timeMs, surfaces) {
         }
     }
     for (const wh of game.wormholes) {
-        if (inView(view, wh.x, wh.y, 250)) {
+        if (inView(view, wh.x, wh.y, wh.throatRadius * 7)) {
             drawWormhole(ctx, wh);
         }
     }
