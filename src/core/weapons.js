@@ -3,7 +3,7 @@
 import {hitsObstacle} from './collision.js';
 import {burst, playSound} from './effects.js';
 import {bendLight, insideHorizon} from './gravity.js';
-import {spawnBullet} from './projectiles.js';
+import {boltColor, spawnBullet} from './projectiles.js';
 import {HULL_MELTING_K} from './sectors.js';
 import {centerOf, damageShip, hitDamage} from './ship.js';
 import {LASER_HEAT_LIMIT, LASER_HEAT_RESET} from './thermal.js';
@@ -32,7 +32,7 @@ export const LASER_HEAT = 10;
 const LASER_FRAME = 1.5;
 const LASER_SOUND_EVERY = 20;
 
-/** Bullet guns: muzzle speed, damage, frames between shots, recoil, random spread and waste heat in kelvin. */
+/** Guns: the blaster (pistol) and repeater (smg) fire plasma bolts; the torpedo is a guided missile. Bolt speed, damage, frames between shots, recoil, random spread and waste heat in kelvin. */
 export const GUNS = {
     pistol: {speed: 18, damage: 15, cooldown: 15, recoil: 2.2, spread: 0, heat: 12},
     smg: {speed: 20, damage: 10, cooldown: 5, recoil: 1.2, spread: 0.2, heat: 5},
@@ -108,7 +108,7 @@ export function shoot(game, ship) {
             game.shake = 3;
         }
     }
-    burst(game, muzzle.x, muzzle.y, '#fff2cc', 3, 4, true);
+    burst(game, muzzle.x, muzzle.y, weapon === 'torpedo' ? '#fff2cc' : boltColor(ship), 3, 4, true);
 }
 
 /**

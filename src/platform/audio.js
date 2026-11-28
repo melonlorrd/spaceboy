@@ -110,9 +110,9 @@ function shootNote(weapon) {
         return {wave: 'triangle', from: 150, to: 60, seconds: 0.3, volume: 0.7};
     }
     if (weapon === 'smg') {
-        return {wave: 'square', from: 600, to: 80, seconds: 0.08, volume: 0.3};
+        return {wave: 'square', from: 1300, to: 260, seconds: 0.08, volume: 0.22};
     }
-    return {wave: 'triangle', from: 450, to: 80, seconds: 0.12, volume: 0.45};
+    return {wave: 'sawtooth', from: 1600, to: 220, seconds: 0.14, volume: 0.3};
 }
 
 /**

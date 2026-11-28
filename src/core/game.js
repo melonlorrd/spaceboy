@@ -15,7 +15,7 @@ import {pointDefense, updateProjectiles} from './projectiles.js';
 import {updateRadarSweep} from './radar.js';
 import {SECTOR_SIZE, updateOrbits, updateSectors} from './sectors.js';
 import {recordTrack} from './sensors.js';
-import {centerOf, coast, collideShips, createShip, move, thrust, thrustToward, tickTimers} from './ship.js';
+import {centerOf, coast, collideShips, createShip, move, steer, thrust, thrustToward, tickTimers} from './ship.js';
 import {spawnOpeningWave, updateSpawning} from './spawning.js';
 import {environmentKelvin, updateThermal} from './thermal.js';
 import {useWeapons} from './weapons.js';
@@ -209,9 +209,11 @@ function updateShip(game, ship, controls, dt) {
     let engine;
     if (ship.isPlayer) {
         const dir = steerPlayer(game, ship, controls, dt);
-        if (controls.moveHeld || ship.holding) {
+        if (ship.holding) {
             engine = thrust(game, ship, dir.x, dir.y, controls.boost, dt);
             ship.thrusting = ship.thrusting || controls.moveHeld;
+        } else if (controls.moveHeld) {
+            engine = steer(game, ship, dir.x, dir.y, controls.boost, dt);
         } else {
             engine = coast(ship, dt);
         }

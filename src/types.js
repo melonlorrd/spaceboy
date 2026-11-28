@@ -123,11 +123,12 @@
  *   lastX: number, lastY: number, stretch: Stretch | null, throat: Throat | null,
  * }} Ship
  *
- * A bullet, torpedo or bomb. muzzle is the speed it left the gun at, which sets how kinetic damage scales. A torpedo
+ * A blaster bolt (kind 'normal'), torpedo or bomb. A bolt is a packet of plasma that does the same damage whatever
+ * its speed; a torpedo
  * steers towards target with the delta-v it has left in fuel.
  * @typedef {{
  *   kind: 'normal' | 'torpedo' | 'bomb', x: number, y: number, px: number, py: number, vx: number, vy: number,
- *   owner: Ship, damage: number, muzzle: number, size: number, timer: number, throat: Throat | null,
+ *   owner: Ship, damage: number, size: number, timer: number, throat: Throat | null,
  *   target: Ship | null, fuel: number,
  * }} Bullet
  *

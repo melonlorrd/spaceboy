@@ -25,7 +25,15 @@ export const HULL_MELTING_K = 1941;
 const ACTIVE_RANGE = 1;
 const KEEP_RANGE = 2;
 const BLACK_HOLE_CHANCE = 0.125;
+/** Sectors rolling below this, and above the black hole chance, hold a binary: two stars, or a black hole and a star. */
+const BINARY_CHANCE = 0.225;
 const STAR_SYSTEM_CHANCE = 0.65;
+/** Share of binaries that are two stars; the rest pair a black hole with a star. */
+const TWO_STAR_SHARE = 0.65;
+const MIN_SEPARATION = 600 * WORLD_SCALE;
+const MAX_SEPARATION = 900 * WORLD_SCALE;
+/** Asteroids in a binary sector only orbit the pair as a whole, further out than this many separations. */
+const CIRCUMBINARY = 2;
 const DISK_PARCELS = 160;
 const DISK_OUTER_RS = 15;
 const DISK_PROFILE_STOPS = 12;
@@ -363,12 +371,7 @@ function fillHomeSector(game, sector) {
  */
 function fillGargantuaSector(game, sector) {
     const {x: cx, y: cy} = sectorCenter(sector);
-    const total = GARGANTUA_MASS + PANTAGRUEL_MASS;
-    const rate = Math.sqrt(muOf(total) / BINARY_SEPARATION ** 3);
     const bh = blackHole(game.rng, {name: 'GARGANTUA SINGULARITY', x: cx, y: cy, mass: GARGANTUA_MASS, spin: 0.9});
-    bh.orbit = {cx, cy, radius: (BINARY_SEPARATION * PANTAGRUEL_MASS) / total, phase: 0, rate};
-    placeOnOrbit(bh, game.time);
-    sector.blackHoles.push(bh);
     const companion = star({
         subtype: 'red_supergiant',
         name: 'PANTAGRUEL',
@@ -378,7 +381,8 @@ function fillGargantuaSector(game, sector) {
         mass: PANTAGRUEL_MASS,
         temperature: 3600,
     });
-    companion.orbit = {cx, cy, radius: (BINARY_SEPARATION * GARGANTUA_MASS) / total, phase: Math.PI, rate};
+    pairUp(bh, companion, {x: cx, y: cy}, BINARY_SEPARATION, 1, game.time);
+    sector.blackHoles.push(bh);
     sector.bodies.push(companion);
 
     const rng = game.rng;
@@ -445,6 +449,12 @@ function fillRandomSector(game, sector) {
             const speed = circularSpeedBlackHole(bh, r) * Math.sign(bh.spin);
             return {x: (-(at.y - bh.y) / r) * speed, y: ((at.x - bh.x) / r) * speed};
         };
+    } else if (archetype < BINARY_CHANCE) {
+        const pair = binary(game, sector, direction);
+        orbitAround = (at) => {
+            const r = Math.hypot(at.x - cx, at.y - cy);
+            return r < pair.separation * CIRCUMBINARY ? null : circularVelocity({x: cx, y: cy}, muOf(pair.mass), at, direction);
+        };
     } else if (archetype < STAR_SYSTEM_CHANCE) {
         const [host, world] = starSystem(sx, sy, cx, cy, direction);
         sector.bodies.push(host, world);
@@ -469,6 +479,66 @@ function fillRandomSector(game, sector) {
         const spread = 1 + (sectorHash(sx, sy, 80 + i) - 0.5) * 2 * ASTEROID_VELOCITY_SPREAD;
         addAsteroid(game, sector, `ast_${sx}_${sy}_${i}`, at.x, at.y, 18 + sectorHash(sx, sy, 50 + i) * 26, v.x * spread, v.y * spread);
     }
+}
+
+/**
+ * A binary at the sector's centre: two stars of kinds picked for the sector, or a black hole and a star, circling
+ * their centre of mass. Returns their total mass and separation.
+ * @param {Game} game
+ * @param {Sector} sector
+ * @param {number} direction 1 or -1
+ */
+function binary(game, sector, direction) {
+    const {sx, sy} = sector;
+    const center = sectorCenter(sector);
+    const secondKind = pick(STAR_KINDS, sectorHash(sx, sy, 92));
+    const secondName = secondKind.name(sx, sy);
+    const second = star({...secondKind, name: `${secondName} B`, x: center.x, y: center.y});
+    /** @type {Body | BlackHole} */
+    let first;
+    if (sectorHash(sx, sy, 90) < TWO_STAR_SHARE) {
+        const firstKind = pick(STAR_KINDS, sectorHash(sx, sy, 91));
+        first = star({...firstKind, name: `${secondName} A`, x: center.x, y: center.y});
+        first.beamAngle = sectorHash(sx, sy, 13) * Math.PI * 2;
+        sector.bodies.push(first);
+    } else {
+        first = blackHole(game.rng, {
+            name: `KERR SINGULARITY ${Math.abs(sx * 31 + sy)}`,
+            x: center.x,
+            y: center.y,
+            mass: 6 + sectorHash(sx, sy, 7) * 14,
+            spin: direction * (0.3 + sectorHash(sx, sy, 9) * 0.68),
+        });
+        sector.blackHoles.push(first);
+    }
+    second.beamAngle = sectorHash(sx, sy, 14) * Math.PI * 2;
+    sector.bodies.push(second);
+    const reach = (/** @type {Body | BlackHole} */ m) => ('rs' in m ? rocheLimit(m) : m.radius * 3);
+    const separation = Math.min(
+        MAX_SEPARATION,
+        Math.max(MIN_SEPARATION + sectorHash(sx, sy, 93) * (MAX_SEPARATION - MIN_SEPARATION), reach(first) + reach(second)),
+    );
+    pairUp(first, second, center, separation, direction, game.time);
+    return {mass: first.mass + second.mass, separation};
+}
+
+/**
+ * Puts two masses on circular orbits around their centre of mass at center, separation apart on opposite sides:
+ * each at a distance in inverse proportion to its mass, both turning at sqrt(G (m1 + m2) / a^3).
+ * @param {Body | BlackHole} a
+ * @param {Body | BlackHole} b
+ * @param {Vec} center
+ * @param {number} separation
+ * @param {number} direction 1 or -1
+ * @param {number} time
+ */
+function pairUp(a, b, center, separation, direction, time) {
+    const total = a.mass + b.mass;
+    const rate = direction * Math.sqrt(muOf(total) / separation ** 3);
+    a.orbit = {cx: center.x, cy: center.y, radius: (separation * b.mass) / total, phase: 0, rate};
+    b.orbit = {cx: center.x, cy: center.y, radius: (separation * a.mass) / total, phase: Math.PI, rate};
+    placeOnOrbit(a, time);
+    placeOnOrbit(b, time);
 }
 
 /**

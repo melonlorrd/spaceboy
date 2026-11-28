@@ -17,7 +17,7 @@ test('applyPickup', async (t) => {
         ['deflector lasts a minute', {}, 'deflector', 'DEFLECTOR ACTIVE', {deflector: true, deflectorTimer: 3600}],
         ['bombs add two', {bombs: 1}, 'bomb', '+2 BOMBS', {bombs: 3}],
         ['bombs cap at five', {bombs: 4}, 'bomb', '+2 BOMBS', {bombs: 5}],
-        ['weapon fills the empty slot and selects it', {}, 'smg', 'SMG', {weapons: ['pistol', 'smg'], weaponIndex: 1}],
+        ['weapon fills the empty slot and selects it', {}, 'smg', 'REPEATER', {weapons: ['pistol', 'smg'], weaponIndex: 1}],
         [
             'weapon replaces the current slot when full',
             {weapons: ['pistol', 'smg'], weaponIndex: 0},
@@ -25,7 +25,13 @@ test('applyPickup', async (t) => {
             'LASER',
             {weapons: ['laser', 'smg']},
         ],
-        ['a weapon you carry changes nothing', {weapons: ['pistol', 'smg'], weaponIndex: 0}, 'smg', 'SMG', {weapons: ['pistol', 'smg']}],
+        [
+            'a weapon you carry changes nothing',
+            {weapons: ['pistol', 'smg'], weaponIndex: 0},
+            'smg',
+            'REPEATER',
+            {weapons: ['pistol', 'smg']},
+        ],
         [
             'a carried torpedo reloads into the current slot',
             {weapons: ['pistol', 'torpedo'], weaponIndex: 0},

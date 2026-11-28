@@ -41,7 +41,7 @@ const JITTER_FROM = 0.3;
 const MAX_JITTER = 3;
 
 /** @type {Record<Weapon, string>} */
-const WEAPON_NAMES = {pistol: 'PISTOL', smg: 'SMG', laser: 'LASER', torpedo: 'TORPEDO'};
+export const WEAPON_NAMES = {pistol: 'BLASTER', smg: 'REPEATER', laser: 'LASER', torpedo: 'TORPEDO'};
 /** @type {[keyof import('../types.js').Systems, string][]} */
 const SYSTEM_LABELS = [
     ['engine', 'ENG'],

@@ -51,29 +51,29 @@ flowchart LR
 - `main.js` owns the loop: read input, step, work out navigation, fire control and alarms, play sounds, save the high score, render. `input.js` maps browser events onto the input state.
 - `src/architecture.test.js` enforces these rules, and `src/ui/smoke.test.js` renders every screen in happy-dom.
 
-| Core module                                         | Responsibility                                                                                      |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `game.js`                                           | Game creation, the frame step and time dilation, accretion disks and other scenery, debris          |
-| `sectors.js`                                        | Deterministic 2400 px sectors, loaded 3x3 around the camera and dropped beyond two; planet orbits   |
-| `gravity.js`                                        | The units, Newtonian and black hole gravity, frame dragging, tides, light bending, the integrator   |
-| `motion.js`                                         | Moving anything in free fall: through a wormhole throat or under gravity                            |
-| `wormholes.js`                                      | Ellis wormhole geodesics, mouth pairing, throat tides                                               |
-| `blackbody.js`                                      | Blackbody colour from temperature, accretion disk temperature                                       |
-| `lensing.js`                                        | Thin-lens images of background stars                                                                |
-| `light.js`                                          | Starlight: direction, brightness and colour of the brightest stars, and planet shadows              |
-| `thermal.js`                                        | Hull temperature: absorbed starlight, waste heat, radiation as T⁴, radiators, overheating           |
-| `sensors.js`, `radar.js`                            | Heat signatures, detection ranges, light delay, and what the sensor plot shows                      |
-| `navigation.js`                                     | Location and spectral class, orbit elements, thrust-to-weight, the Oberth gain, clocks, coast path  |
-| `targeting.js`                                      | Target lock, closing speed, closest approach, the lead pip and the predicted shot path              |
-| `alarms.js`                                         | Master caution and warning: the ranked alarm list, acknowledging and tones                          |
-| `contracts.js`                                      | Jobs at named places with deadlines on the universe clock                                           |
-| `sky.js`                                            | The distant galaxy band, nebulae and far galaxies, the same in every game                           |
-| `hazards.js`                                        | Tides, event horizons, stars, pulsar beams, lava worlds, wormhole transit                           |
-| `ship.js`, `ai.js`, `weapons.js`                    | Ships, subsystems and their flight computer, enemy behaviour, guns, the laser beam, bombs           |
-| `projectiles.js`, `asteroids.js`, `crates.js`       | Kinetic rounds, guided torpedoes, point defense, asteroids and their compositions, cargo containers |
-| `effects.js`                                        | Particles, explosions in vacuum, floating text, sound cues                                          |
-| `noise.js`, `surfaces.js`                           | Seeded noise, and per-pixel planets, rings, stars and asteroids                                     |
-| `spawning.js`, `camera.js`, `controls.js`, `hud.js` | Enemy arrivals, view and exposure, input mapping, HUD text                                          |
+| Core module                                         | Responsibility                                                                                     |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `game.js`                                           | Game creation, the frame step and time dilation, accretion disks and other scenery, debris         |
+| `sectors.js`                                        | Deterministic 2400 px sectors, loaded 3x3 around the camera and dropped beyond two; planet orbits  |
+| `gravity.js`                                        | The units, Newtonian and black hole gravity, frame dragging, tides, light bending, the integrator  |
+| `motion.js`                                         | Moving anything in free fall: through a wormhole throat or under gravity                           |
+| `wormholes.js`                                      | Ellis wormhole geodesics, mouth pairing, throat tides                                              |
+| `blackbody.js`                                      | Blackbody colour from temperature, accretion disk temperature                                      |
+| `lensing.js`                                        | Thin-lens images of background stars                                                               |
+| `light.js`                                          | Starlight: direction, brightness and colour of the brightest stars, and planet shadows             |
+| `thermal.js`                                        | Hull temperature: absorbed starlight, waste heat, radiation as T⁴, radiators, overheating          |
+| `sensors.js`, `radar.js`                            | Heat signatures, detection ranges, light delay, and what the sensor plot shows                     |
+| `navigation.js`                                     | Location and spectral class, orbit elements, thrust-to-weight, the Oberth gain, clocks, coast path |
+| `targeting.js`                                      | Target lock, closing speed, closest approach, the lead pip and the predicted shot path             |
+| `alarms.js`                                         | Master caution and warning: the ranked alarm list, acknowledging and tones                         |
+| `contracts.js`                                      | Jobs at named places with deadlines on the universe clock                                          |
+| `sky.js`                                            | The distant galaxy band, nebulae and far galaxies, the same in every game                          |
+| `hazards.js`                                        | Tides, event horizons, stars, pulsar beams, lava worlds, wormhole transit                          |
+| `ship.js`, `ai.js`, `weapons.js`                    | Ships, subsystems and their flight computer, enemy behaviour, guns, the laser beam, bombs          |
+| `projectiles.js`, `asteroids.js`, `crates.js`       | Blaster bolts, guided torpedoes, point defense, asteroids and their compositions, cargo containers |
+| `effects.js`                                        | Particles, explosions in vacuum, floating text, sound cues                                         |
+| `noise.js`, `surfaces.js`                           | Seeded noise, and per-pixel planets, rings, stars and asteroids                                    |
+| `spawning.js`, `camera.js`, `controls.js`, `hud.js` | Enemy arrivals, view and exposure, input mapping, HUD text                                         |
 
 ## Mechanics
 
@@ -94,7 +94,7 @@ Every update is scaled by `dt`, so the game plays the same at 60, 120 or 144 Hz.
 
 ### Flying
 
-There is no drag. While you steer, the flight computer fires the jetpack to reach cruise speed in that direction and cancels local gravity as it does. Let go and the engines rest: you coast, and fall under the pull of everything around you. The game starts you on a circular orbit around Sol, so doing nothing means going round it. Press G (FLT on touch) to switch the flight computer to hold mode instead, where letting go brings you to a stop and holds you there against gravity. Either way it can only push as hard as the engines allow (0.8 px/frame², 1.3 with the afterburner, less with a damaged engine), so close to a heavy star or a black hole the pull wins and you fall. The push is split between the jetpack's main nozzles behind you, which glow as they heat and leave a faint violet plasma plume, and its small thrusters, whose cold-gas puffs show how the computer is braking or side-stepping, as on a real Manned Maneuvering Unit.
+There is no drag. While you steer, the jetpack pushes you towards the stick until you move that way at cruise speed, and trims sideways drift; it leaves gravity alone, so a dive into a well keeps every bit of speed the well gives it. Let go and the engines rest: you coast, and fall under the pull of everything around you. The game starts you on a circular orbit around Sol, so doing nothing means going round it. Press G (FLT on touch) to switch the flight computer to hold mode instead: it cancels local gravity and keeps you at cruise speed while you steer, and brings you to a stop and holds you there when you let go. Either way it can only push as hard as the engines allow (0.8 px/frame², 1.3 with the afterburner, less with a damaged engine), so close to a heavy star or a black hole the pull wins and you fall. The push is split between the jetpack's main nozzles behind you, which glow as they heat and leave a faint violet plasma plume, and its small thrusters, whose cold-gas puffs show how the computer is braking or side-stepping, as on a real Manned Maneuvering Unit.
 
 The afterburner (Shift) raises cruise speed and thrust and spends power for every bit of velocity change it delivers, 1.6 per px/frame. The HUD shows what is left as delta-v. Speeding up, turning, braking and fighting gravity all cost, while coasting in a straight line is free, as in real space. Power only recharges while Shift is released, more slowly with a damaged reactor, and once the tank runs dry the afterburner stays off until power is back to 25%. Burns gain the most energy where the ship is fastest: near periapsis of an eccentric orbit the nav panel says how many times more.
 
@@ -118,7 +118,7 @@ Ships see each other by their heat. A ship's infrared signature is its radiating
 
 - Sector (0, 0) is the home system: a Sun-like star, an earth-like planet and a ringed gas giant on Kepler orbits, an asteroid belt between them and wormhole Alpha.
 - Sector (1, 1) holds Gargantua, a 25 solar mass black hole, in a binary with Pantagruel, a 10 solar mass red supergiant: the two circle their centre of mass every 20 seconds or so, the hole at about 8 px/frame and the star at about 20, with a ring of asteroids following the hole. Sector (1, -1) holds wormhole Omega, Alpha's exit, and the blue supergiant Rigel Cygni.
-- Other sectors roll for a black hole of 6 to 20 solar masses (12.5%) or a star system (52.5%) with one planet. Stars are red dwarfs (40%), Sun-like (30%), white dwarfs (12%), red supergiants (8%), blue supergiants (5%) or pulsars (5%). Red dwarfs really are the most common stars; the giants and remnants are far rarer in reality and are over-represented so a run meets them.
+- Other sectors roll for a black hole of 6 to 20 solar masses (12.5%), a binary (10%) or a star system (42.5%) with one planet. Two in three binaries are two stars, the rest a black hole and a star; the pair circle their centre of mass, the lighter one further out and faster, so every binary is a slingshot partner, and its asteroids orbit the pair as a whole, at least two separations out. Stars are red dwarfs (40%), Sun-like (30%), white dwarfs (12%), red supergiants (8%), blue supergiants (5%) or pulsars (5%). Red dwarfs really are the most common stars; the giants and remnants are far rarer in reality and are over-represented so a run meets them.
 - Every sector has an asteroid field. Near a star or black hole the asteroids start on circular orbits around it, never inside its Roche limit.
 - Everything is drawn four times larger than in early versions around Spaceboy (`WORLD_SCALE`): the Sun is about five times his size, Gargantua's horizon 80 px across and its disk 1200 px. Each mass pulls only within its sphere of influence, fading out between half and 0.7 of a sector away.
 
@@ -148,13 +148,13 @@ Solid planets and asteroids bounce you off, and hurt if you hit them fast. A def
 
 | Weapon        | Behaviour                                                                                                                                                                                                                                                                  |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pistol        | Steady single shots, seen as tracers                                                                                                                                                                                                                                       |
-| SMG           | Fast, slightly spread shots                                                                                                                                                                                                                                                |
+| Blaster       | Steady single plasma bolts, blue for Spaceboy and red for the spacemen                                                                                                                                                                                                     |
+| Repeater      | Fast, slightly spread bolts                                                                                                                                                                                                                                                |
 | Laser         | A continuous beam while fire is held. It bends around masses, goes through wormholes and burns every ship on it, weaker beyond 350 px as the spot spreads, and has to dwell to kill. It heats the hull 10 K a frame and shuts off near melting until the hull cools to 85% |
 | Torpedo       | Single use. Its seeker locks on the nearest hostile ahead and steers by proportional navigation until its 30 px/frame of delta-v runs out                                                                                                                                  |
 | Point defense | Automatic: shoots at hostile torpedoes within 220 px a few times a second                                                                                                                                                                                                  |
 
-Gun rounds hurt by their kinetic energy, so damage goes as the speed of impact squared: a shot at a ship closing head on hits far harder than one chasing a ship that runs away. Every shot warms the hull, and a damaged weapons system fires slower and less accurately.
+Blaster bolts are packets of plasma: they hurt by the energy they carry, the same head on or from behind, but as matter they still fall under gravity and leave the gun with your own velocity added. Every shot warms the hull, and a damaged weapons system fires slower and less accurately.
 
 You are Spaceboy, an astronaut on a jetpack; the enemies are spacemen like you, in three classes with their own suits: grunts in worn tan suits, assaults in bulky armour who charge and sometimes carry a torpedo, and snipers in slim suits with a slit visor who hang back. They fly with the same flight computer as you, intercept and then match your velocity at their preferred range, lead their shots with some gunnery error, dodge incoming fire, and deploy radiators when hot. More arrive as your kill count grows. Destroyed ships sometimes leave a salvage container.
 
@@ -189,7 +189,7 @@ Everything is drawn as a camera would see it: light only from stars, so shadows 
 
 Behind everything is the distant sky: our galaxy's disc as a faint band with dust lanes, red hydrogen-alpha and teal oxygen nebulae, and far galaxies. It is painted once per screen size and never moves, because it is effectively at infinity. In front of it are two parallax star layers, gravitational lensing of background stars and a vignette. Surface detail comes from noise seeded by each object's name, so it looks the same every frame and every visit. Surfaces are worked out per pixel once, baked into sprites and redrawn only when they turn or their light moves.
 
-In the world, planets show their orbits, and stars, planets, black holes and wormholes carry their name and class. Your coast path is drawn with its periapsis and apoapsis, green when it is safe and red when it ends in a horizon or an impact. Near a black hole its horizon, photon sphere and innermost stable orbit are marked; deeper in its well the sky turns blue and the hole's side of the screen darkens. A hull heating towards its melting point glows at the screen edges.
+In the world, planets show their orbits, and stars, planets, black holes and wormholes carry their name and class. Your coast path (where you would go with the engines off) is a thin solid line with its periapsis and apoapsis, green when it is safe, blue into a wormhole and red when it ends in a horizon or an impact, labelled at its end with how many seconds away that is. The fine dotted line is different: where a shot from your current weapon would go. Near a black hole its horizon, photon sphere and innermost stable orbit are marked; deeper in its well the sky turns blue and the hole's side of the screen darkens. A hull heating towards its melting point glows at the screen edges.
 
 | Object                    | Look                                                                                                                                                                                                                                                                                |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -201,7 +201,7 @@ In the world, planets show their orbits, and stars, planets, black holes and wor
 | Black holes               | Disk shaded from its temperature profile with bright and dark filaments sheared by orbital speed, the shadow, photon ring and subring                                                                                                                                               |
 | Wormholes                 | Rings at equal proper distance in the throat geometry, the other side's sky in the throat and an Einstein ring at its edge                                                                                                                                                          |
 | Asteroids                 | Lumpy dark rock in their composition's colour, cratered, with a hard terminator; glowing through cracks when tides stretch them or a star heats them, with a vapour tail as they boil                                                                                               |
-| Shots                     | Kinetic rounds as tracers; the laser invisible but for a faint line and a white-hot spot where it burns; torpedoes with a bright motor                                                                                                                                              |
+| Shots                     | Blaster bolts as glowing streaks in their side's colour; the laser invisible but for a faint line and a white-hot spot where it burns; torpedoes with a bright motor                                                                                                                |
 | Explosions                | A brief flash, a shell of fragments that keep the wreck's velocity, fall under gravity and cool from white to dark red, and a thinning gas cloud. No fireball and no smoke                                                                                                          |
 
 ## Physics
@@ -240,7 +240,7 @@ Ship speeds are about 0.1 c. Star and planet masses are realistic (an Earth is 3
 | Shadows           | A planet blocks a star's light where the line to the star passes within its radius, softened at the edge            |
 | Signatures        | Infrared luminosity A T⁴; detection range ∝ √luminosity, as received flux falls as 1 / d²                           |
 | Light delay       | Contacts seen d / c ago, radar echoes 2d / c ago                                                                    |
-| Kinetic damage    | ½ m v² of the impact speed, relative to the rated damage at muzzle speed                                            |
+| Collision damage  | ½ m v² of the closing speed, above a gentle bump and capped per crash                                               |
 | Guidance          | Proportional navigation, a = N V_c λ̇ with N = 4, limited by the torpedo's delta-v                                   |
 | Laser             | Diffraction: the beam's spot grows with distance, so burn rate falls as (focus / d)² beyond the focal range         |
 | Oberth effect     | Energy gained per delta-v is v, so a periapsis burn gains (1 + e) / (1 − e) times an apoapsis burn                  |

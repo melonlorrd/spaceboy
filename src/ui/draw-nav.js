@@ -23,6 +23,9 @@ const LABEL_RANGE = 900 * WORLD_SCALE;
 /** The edges start to glow once the hull passes this fraction of its melting point. */
 const HEAT_GLOW_START = 0.8;
 const MARKER_RANGE = 3000 * WORLD_SCALE;
+/** What the coast path's end is labelled with; a path that just runs on is not labelled. */
+/** @type {Record<Nav['trajectoryEnd'], string>} */
+const PATH_ENDINGS = {coast: '', horizon: 'HORIZON', impact: 'IMPACT', wormhole: 'WORMHOLE'};
 /** @type {Record<Nav['trajectoryEnd'], string>} */
 const PATH_COLORS = {
     coast: 'rgba(134, 239, 172, 0.55)',
@@ -136,7 +139,8 @@ export function drawLabels(ctx, game, near) {
 }
 
 /**
- * The path the ship would follow with its engines off, coloured by how it ends, with its periapsis and apoapsis, and
+ * The path the ship would follow with its engines off, a thin solid line coloured by how it ends and labelled at its
+ * end if it ends badly (shot paths, by contrast, are fine dots), with its periapsis and apoapsis, and
  * the horizon, photon sphere and innermost stable orbit of a black hole that dominates.
  * @param {CanvasRenderingContext2D} ctx
  * @param {Nav} nav
@@ -176,20 +180,24 @@ export function drawNavigation(ctx, nav, ship) {
     const path = nav.trajectory;
     if (path.length > 1) {
         ctx.strokeStyle = PATH_COLORS[nav.trajectoryEnd];
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([2, 6]);
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.moveTo(path[0].x, path[0].y);
         for (const point of path) {
             ctx.lineTo(point.x, point.y);
         }
         ctx.stroke();
-        ctx.setLineDash([]);
         const end = path[path.length - 1];
         ctx.fillStyle = PATH_COLORS[nav.trajectoryEnd];
         ctx.beginPath();
         ctx.arc(end.x, end.y, nav.trajectoryEnd === 'coast' ? 2 : 4, 0, TAU);
         ctx.fill();
+        const ending = PATH_ENDINGS[nav.trajectoryEnd];
+        if (ending) {
+            ctx.font = `9px ${FONT}`;
+            ctx.textAlign = 'left';
+            ctx.fillText(`COAST: ${ending} IN ${(nav.trajectoryFrames / 60).toFixed(1)} s`, end.x + 8, end.y + 3);
+        }
     }
 
     if (nav.flyby) {

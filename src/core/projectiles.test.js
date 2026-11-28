@@ -3,8 +3,10 @@ import {test} from 'node:test';
 
 import {testGame} from '../testing.js';
 import {
-    kineticDamage,
+    boltColor,
+    ENEMY_BOLT,
     PD_RANGE,
+    PLAYER_BOLT,
     pointDefense,
     proportionalNavigation,
     spawnBullet,
@@ -20,20 +22,25 @@ function emptySpace(game) {
     return game;
 }
 
-test('kineticDamage goes as the impact speed squared, within limits', async (t) => {
+test('a blaster bolt does the same damage head on or chasing, and is blue from Spaceboy, red from the spacemen', async (t) => {
     const cases = [
-        ['at muzzle speed', 15, 18, 18, 15],
-        ['head on at one and a half times the speed', 15, 18, 27, 33.75],
-        ['chasing at half', 15, 18, 9, 3.75],
-        ['barely catching up', 15, 18, 1, 3],
-        ['enormous closing speed', 15, 18, 200, 45],
-        ['no muzzle speed means rated damage', 50, 0, 10, 50],
+        ['head on', -10],
+        ['standing still', 0],
+        ['running away', 10],
     ];
-    for (const [name, damage, muzzle, impact, want] of cases) {
+    for (const [name, targetVx] of cases) {
         await t.test(name, () => {
-            assert.ok(Math.abs(kineticDamage(damage, muzzle, impact) - want) < 1e-9);
+            const game = emptySpace(testGame());
+            const player = game.ships[0];
+            const enemy = Object.assign(createShip(player.x + 60, player.y, false), {vx: targetVx});
+            game.ships = [player, enemy];
+            spawnBullet(game, player.x + 50, player.y + 19, 0, player, 18, 15, 'normal');
+            updateProjectiles(game, 1);
+            assert.equal(enemy.hp, 35);
         });
     }
+    assert.equal(boltColor(createShip(0, 0, true)), PLAYER_BOLT);
+    assert.equal(boltColor(createShip(0, 0, false)), ENEMY_BOLT);
 });
 
 test('proportionalNavigation steers across a turning line of sight and caps its push', async (t) => {

@@ -1,4 +1,4 @@
-// Bullets, torpedoes, bombs and laser beams: free fall under gravity and through wormholes, guidance, point defense and impacts.
+// Blaster bolts, torpedoes, bombs and laser beams: free fall under gravity and through wormholes, guidance, point defense and impacts.
 
 import {damageAsteroid} from './asteroids.js';
 import {hitsObstacle} from './collision.js';
@@ -14,11 +14,10 @@ import {centerOf, damageShip, hitDamage} from './ship.js';
  */
 
 const BOMB_RADIUS = 120;
-/** A round's momentum is small next to a suited astronaut's: a hit nudges, it does not throw you off course. */
+export const PLAYER_BOLT = '#7fcfff';
+export const ENEMY_BOLT = '#ff5a48';
+/** A bolt's momentum is small next to a suited astronaut's: a hit nudges, it does not throw you off course. */
 const KNOCKBACK = 0.01;
-/** Kinetic damage scales with the impact speed squared, between these multiples of a shot's rated damage. */
-const MIN_KINETIC = 0.2;
-const MAX_KINETIC = 3;
 /** Torpedo guidance: the navigation constant, the most it can turn per frame and the delta-v it carries. */
 const NAVIGATION_GAIN = 4;
 const TORPEDO_ACCEL = 0.45;
@@ -60,7 +59,6 @@ export function spawnBullet(game, x, y, angle, owner, speed, damage, kind) {
         vy: owner.vy + Math.sin(angle) * speed,
         owner,
         damage,
-        muzzle: speed,
         size: KINDS[kind].size,
         timer: KINDS[kind].timer,
         throat: null,
@@ -70,17 +68,11 @@ export function spawnBullet(game, x, y, angle, owner, speed, damage, kind) {
 }
 
 /**
- * Damage from a kinetic round of rated damage fired at muzzle speed, hitting at impact speed relative to its target:
- * kinetic energy goes as speed squared, so a head-on shot hits far harder than one chasing a target that runs away.
- * @param {number} damage
- * @param {number} muzzle
- * @param {number} impact
+ * The colour of a ship's blaster bolts: blue for Spaceboy, red for the spacemen.
+ * @param {Ship} owner
  */
-export function kineticDamage(damage, muzzle, impact) {
-    if (muzzle <= 0) {
-        return damage;
-    }
-    return damage * Math.max(MIN_KINETIC, Math.min(MAX_KINETIC, (impact / muzzle) ** 2));
+export function boltColor(owner) {
+    return owner.isPlayer ? PLAYER_BOLT : ENEMY_BOLT;
 }
 
 /**
@@ -200,7 +192,7 @@ function updateBullet(game, b, dt) {
         if (b.kind === 'torpedo') {
             detonate(game, b);
         } else {
-            burst(game, b.x, b.y, '#ffd8a8', 5, 3, true);
+            burst(game, b.x, b.y, boltColor(b.owner), 5, 3, true);
         }
     }
     hitShips(game, b);
@@ -265,8 +257,10 @@ function hitAsteroids(game, b) {
     if (!ast) {
         return;
     }
-    const impact = Math.hypot(b.vx - ast.vx, b.vy - ast.vy);
-    damageAsteroid(game, ast, b.kind === 'normal' ? kineticDamage(b.damage, b.muzzle, impact) : b.damage, b.x, b.y);
+    damageAsteroid(game, ast, b.damage, b.x, b.y);
+    if (b.kind === 'normal') {
+        burst(game, b.x, b.y, boltColor(b.owner), 5, 3, true);
+    }
     b.timer = -1;
     if (b.kind === 'torpedo') {
         detonate(game, b);
@@ -295,9 +289,7 @@ function hitShips(game, b) {
             floatText(game, ship.x + ship.w / 2, ship.y, 'DEFLECTED', TEXT_INFO);
             continue;
         }
-        const impact = Math.hypot(b.vx - ship.vx, b.vy - ship.vy);
-        const damage = b.kind === 'normal' ? kineticDamage(b.damage, b.muzzle, impact) : b.damage;
-        damageShip(game, ship, hitDamage(game, b.owner, ship, damage), (b.vx - ship.vx) * KNOCKBACK, (b.vy - ship.vy) * KNOCKBACK, from);
+        damageShip(game, ship, hitDamage(game, b.owner, ship, b.damage), (b.vx - ship.vx) * KNOCKBACK, (b.vy - ship.vy) * KNOCKBACK, from);
         b.timer = -1;
         if (b.kind === 'torpedo') {
             detonate(game, b);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
 import {seededRng, testGame} from '../testing.js';
+import {MU_SUN} from './gravity.js';
 import {HULL_MELTING_K, heatReach, SECTOR_SIZE, sectorHash, sectorOf, updateSectors} from './sectors.js';
 
 test('sectorHash', async (t) => {
@@ -138,12 +139,66 @@ test('planets in generated systems orbit at the Kepler rate for their star', () 
     for (let i = 0; i < 30; i++) {
         updateSectors(game, (rng() - 0.5) * SECTOR_SIZE * 100, (rng() - 0.5) * SECTOR_SIZE * 100);
     }
-    const planets = game.bodies.filter((b) => b.orbit);
+    const planets = game.bodies.filter((b) => b.type === 'planet');
     assert.ok(planets.length > 3);
     for (const planet of planets) {
         const host = game.bodies.find((b) => b.type === 'star' && b.x === planet.orbit?.cx && b.y === planet.orbit?.cy);
         assert.ok(host && planet.orbit);
         const want = Math.sqrt((host.mu + planet.mu) / planet.orbit.radius ** 3);
         assert.ok(Math.abs(Math.abs(planet.orbit.rate) - want) < 1e-12);
+    }
+});
+
+/** Every binary in sectors across a stretch of the universe: pairs of masses on orbits round the same centre. */
+function binaries() {
+    const game = testGame();
+    /** @type {{masses: (import('../types.js').Body | import('../types.js').BlackHole)[], sector: import('../types.js').Sector}[]} */
+    const found = [];
+    for (let sx = -12; sx <= 12; sx += 3) {
+        for (let sy = -12; sy <= 12; sy += 3) {
+            updateSectors(game, (sx + 0.5) * SECTOR_SIZE, (sy + 0.5) * SECTOR_SIZE);
+            for (const sector of game.sectors.values()) {
+                const masses = [...sector.bodies.filter((b) => b.type === 'star' && b.orbit), ...sector.blackHoles.filter((b) => b.orbit)];
+                if (masses.length === 2 && !found.some((f) => f.sector.key === sector.key)) {
+                    found.push({masses, sector});
+                }
+            }
+        }
+    }
+    return found;
+}
+
+test('some sectors hold binaries, of two stars or a black hole and a star, circling their centre of mass', () => {
+    const found = binaries();
+    assert.ok(found.length > 10, `${found.length} binaries`);
+    assert.ok(
+        found.some((f) => f.masses.every((m) => !('rs' in m))),
+        'two stars',
+    );
+    assert.ok(
+        found.some((f) => f.masses.some((m) => 'rs' in m)),
+        'a black hole and a star',
+    );
+    for (const {masses} of found) {
+        const [a, b] = masses;
+        assert.ok(a.orbit && b.orbit);
+        assert.equal(a.orbit.cx, b.orbit.cx);
+        assert.equal(a.orbit.rate, b.orbit.rate);
+        assert.ok(Math.abs(Math.abs(a.orbit.phase - b.orbit.phase) - Math.PI) < 1e-9, 'opposite sides');
+        assert.ok(Math.abs(a.mass * a.orbit.radius - b.mass * b.orbit.radius) < 1e-6, 'balanced about the centre of mass');
+        const separation = a.orbit.radius + b.orbit.radius;
+        assert.ok(Math.abs(Math.abs(a.orbit.rate) - Math.sqrt((MU_SUN * (a.mass + b.mass)) / separation ** 3)) < 1e-12, 'Kepler rate');
+    }
+});
+
+test('asteroids in a binary sector orbit the pair as a whole, well clear of both', () => {
+    // Gargantua's ring is the exception: it orbits the black hole, inside the pair.
+    for (const {masses, sector} of binaries().filter((f) => f.sector.key !== '1,1')) {
+        const separation = (masses[0].orbit?.radius ?? 0) + (masses[1].orbit?.radius ?? 0);
+        const cx = masses[0].orbit?.cx ?? 0;
+        const cy = masses[0].orbit?.cy ?? 0;
+        for (const ast of sector.asteroids) {
+            assert.ok(Math.hypot(ast.x - cx, ast.y - cy) >= separation * 2 - 1e-6, `${ast.id} too close`);
+        }
     }
 });

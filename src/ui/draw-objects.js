@@ -2,6 +2,7 @@
 
 import {ABLATION_K} from '../core/asteroids.js';
 import {FRAGMENT_GLOW_K} from '../core/effects.js';
+import {ENEMY_BOLT, PLAYER_BOLT} from '../core/projectiles.js';
 import {asteroidRelief, exposureFor, shadeAsteroid} from '../core/surfaces.js';
 import {paintPixels, snapLights} from './sprites.js';
 
@@ -20,11 +21,13 @@ const TAU = Math.PI * 2;
 const FONT = '"Iosevka Charon", monospace';
 const LIGHT_STEPS = 32;
 const MOLTEN_STRETCH = 1.15;
+/** A blaster bolt is drawn as a streak this long behind its head. */
+const BOLT_LENGTH = 16;
 /** Rock starts to glow dull red about here, and is white hot by the time it boils. */
 const MELT_K = 1100;
 /** Stencilled markings on each cargo container. */
 /** @type {Record<CrateKind, string>} */
-const STENCILS = {durability: 'REPAIR', deflector: 'DEFL', bomb: 'ORD', smg: 'SMG', laser: 'LSR', torpedo: 'TORP', pistol: ''};
+const STENCILS = {durability: 'REPAIR', deflector: 'DEFL', bomb: 'ORD', smg: 'RPT', laser: 'LSR', torpedo: 'TORP', pistol: ''};
 
 /**
  * A rock lit from the nearest star, with black shadows and craters lit on their far walls, glowing through cracks
@@ -107,7 +110,7 @@ export function drawCrate(ctx, crate, light, timeMs) {
 }
 
 /**
- * Shots: kinetic rounds as short tracers, torpedoes as a small body with a bright motor, bombs with a red
+ * Shots: blaster bolts as glowing streaks, blue for Spaceboy and red for the spacemen, torpedoes as a small body with a bright motor, bombs with a red
  * navigation light, and the laser as a faint line, bright only where it burns.
  * @param {CanvasRenderingContext2D} ctx
  * @param {Projectile} p
@@ -154,24 +157,29 @@ export function drawProjectile(ctx, p, fromPlayer) {
         }
         return;
     }
-    const dx = p.x - p.px;
-    const dy = p.y - p.py;
-    const length = Math.hypot(dx, dy) || 1;
-    const tail = Math.min(length, 14);
+    const speed = Math.hypot(p.vx, p.vy) || 1;
+    const tail = {x: p.x - (p.vx / speed) * BOLT_LENGTH, y: p.y - (p.vy / speed) * BOLT_LENGTH};
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = fromPlayer ? 'rgba(255, 240, 200, 0.95)' : 'rgba(255, 150, 110, 0.95)';
-    ctx.lineWidth = 1.4;
     ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(p.x - (dx / length) * tail, p.y - (dy / length) * tail);
-    ctx.lineTo(p.x, p.y);
-    ctx.stroke();
+    for (const [color, width, alpha] of /** @type {const} */ ([
+        [fromPlayer ? PLAYER_BOLT : ENEMY_BOLT, 5, 0.45],
+        [fromPlayer ? PLAYER_BOLT : ENEMY_BOLT, 2.6, 0.9],
+        ['#ffffff', 1.2, 1],
+    ])) {
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(tail.x, tail.y);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+    }
     ctx.restore();
 }
 
 /**
- * Hot points for the bloom pass: tracer heads, torpedo motors and laser burn spots.
+ * Hot points for the bloom pass: blaster bolts, torpedo motors and laser burn spots.
  * @param {CanvasRenderingContext2D} ctx
  * @param {Projectile} p
  */
@@ -186,6 +194,11 @@ export function drawProjectileGlow(ctx, p) {
     } else if (p.kind === 'torpedo' && p.fuel > 0) {
         ctx.beginPath();
         ctx.arc(p.x, p.y, 5, 0, TAU);
+        ctx.fill();
+    } else if (p.kind === 'normal') {
+        ctx.fillStyle = p.owner.isPlayer ? PLAYER_BOLT : ENEMY_BOLT;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4, 0, TAU);
         ctx.fill();
     }
 }

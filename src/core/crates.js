@@ -18,6 +18,8 @@ const CRATE_SIZE = 20;
 const MAX_BOMBS = 5;
 const DEFLECTOR_FRAMES = 3600;
 const PICKUP_SCORE = 100;
+/** @type {Record<import('../types.js').Weapon, string>} */
+const WEAPON_LABELS = {pistol: 'BLASTER', smg: 'REPEATER', laser: 'LASER', torpedo: 'TORPEDO'};
 const TUMBLE_RATE = 0.02;
 
 /** @param {Rng} rng */
@@ -70,7 +72,7 @@ export function applyPickup(ship, kind) {
         return '+2 BOMBS';
     }
     equipWeapon(ship, kind);
-    return kind.toUpperCase();
+    return WEAPON_LABELS[kind];
 }
 
 /**

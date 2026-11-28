@@ -60,7 +60,7 @@ test('hudView', async (t) => {
                 hull: '100%',
                 deltaV: '0.22 c',
                 speed: '0.000 c',
-                weapons: '> PISTOL | EMPTY',
+                weapons: '> BLASTER | EMPTY',
                 bombs: '5',
                 radiators: 'RAD STOWED',
                 sensors: 'RADAR ACTIVE',
@@ -79,7 +79,7 @@ test('hudView', async (t) => {
                 g.ships[0].weapons = ['smg', 'laser'];
                 g.ships[0].weaponIndex = 1;
             },
-            {weapons: 'SMG | > LASER'},
+            {weapons: 'REPEATER | > LASER'},
         ],
         [
             'an overheated laser says so',

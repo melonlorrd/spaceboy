@@ -14,6 +14,7 @@ import {
     PLAYER_HP,
     SAFE_IMPACT_SPEED,
     splitBurn,
+    steer,
     systemHit,
     thrustToward,
 } from './ship.js';
@@ -145,4 +146,32 @@ test('the flight computer brings a ship to the velocity it is asked for', () => 
         ship.vy += a.y;
     }
     assert.ok(Math.abs(ship.vx - 3) < 1e-6 && Math.abs(ship.vy + 2) < 1e-6);
+});
+
+test('steering while coasting pushes towards the stick but never brakes a fall the pilot steers into', async (t) => {
+    const cases = [
+        ['from rest it speeds up that way', {vx: 0, vy: 0}, {x: 1, y: 0}, (a) => a.x > 0],
+        ['already faster that way, it leaves the speed alone', {vx: 30, vy: 0}, {x: 1, y: 0}, (a) => Math.abs(a.x) < 1e-9],
+        ['drifting sideways, it trims the drift', {vx: 0, vy: 3}, {x: 1, y: 0}, (a) => a.y < 0],
+        ['moving the other way, it pushes back towards the stick', {vx: -5, vy: 0}, {x: 1, y: 0}, (a) => a.x > 0],
+    ];
+    for (const [name, velocity, stick, check] of cases) {
+        await t.test(name, () => {
+            const game = testGame();
+            Object.assign(game, {bodies: [], blackHoles: [], wormholes: [], asteroids: []});
+            const ship = Object.assign(createShip(0, 0, true), velocity);
+            assert.ok(check(steer(game, ship, stick.x, stick.y, false, 1)));
+        });
+    }
+});
+
+test('steering into a black hole lets it pull, where holding fights it', () => {
+    const game = testGame();
+    const hole = game.sectors.get('1,1')?.blackHoles[0];
+    assert.ok(hole);
+    const at = {x: hole.x - 19, y: hole.y - 2000 - 19, vx: hole.vx, vy: hole.vy + 15};
+    const steering = steer(game, Object.assign(createShip(0, 0, true), at), 0, 1, false, 1);
+    const holding = thrustToward(game, Object.assign(createShip(0, 0, true), at), 0, 9, false, 1);
+    assert.ok(steering.y >= 0, 'no push away from the hole');
+    assert.ok(holding.y < 0, 'the old flight computer brakes the fall');
 });

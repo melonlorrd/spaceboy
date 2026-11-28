@@ -322,11 +322,51 @@ export function thrust(game, ship, dx, dy, boostHeld, dt) {
  * @returns {Vec}
  */
 export function thrustToward(game, ship, targetVx, targetVy, boostHeld, dt) {
-    const boosting = boostReady(ship, boostHeld);
     const c = centerOf(ship);
     const g = ship.throat || isGhost(game, ship) ? {x: 0, y: 0} : gravityAt(game, c.x, c.y, ship.vx, ship.vy);
-    let ax = (targetVx - ship.vx) / RESPONSE_FRAMES - g.x;
-    let ay = (targetVy - ship.vy) / RESPONSE_FRAMES - g.y;
+    return fire(game, ship, (targetVx - ship.vx) / RESPONSE_FRAMES - g.x, (targetVy - ship.vy) / RESPONSE_FRAMES - g.y, boostHeld, dt);
+}
+
+/**
+ * Steering while coasting: push towards the stick direction until the ship moves that way at cruise speed, and trim
+ * drift sideways, but leave gravity alone. Nothing brakes a fall the pilot is steering into, so a dive into a well
+ * keeps the speed the well gives it.
+ * @param {Game} game
+ * @param {Ship} ship
+ * @param {number} dx
+ * @param {number} dy
+ * @param {boolean} boostHeld
+ * @param {number} dt
+ * @returns {Vec}
+ */
+export function steer(game, ship, dx, dy, boostHeld, dt) {
+    const length = Math.hypot(dx, dy) || 1;
+    const ux = dx / length;
+    const uy = dy / length;
+    const along = ship.vx * ux + ship.vy * uy;
+    const sideX = ship.vx - along * ux;
+    const sideY = ship.vy - along * uy;
+    const speedUp = Math.max(0, cruiseSpeed(ship, boostReady(ship, boostHeld)) - along) / RESPONSE_FRAMES;
+    return fire(game, ship, ux * speedUp - sideX / RESPONSE_FRAMES, uy * speedUp - sideY / RESPONSE_FRAMES, boostHeld, dt);
+}
+
+/**
+ * Fires the engines for an asked-for acceleration, capped at what they can deliver; splits it between the main
+ * nozzles and the thrusters, heats the nozzles, and pays the afterburner's power and waste heat. Returns what was
+ * delivered.
+ * @param {Game} game
+ * @param {Ship} ship
+ * @param {number} wantX
+ * @param {number} wantY
+ * @param {boolean} boostHeld
+ * @param {number} dt
+ * @returns {Vec}
+ */
+function fire(game, ship, wantX, wantY, boostHeld, dt) {
+    const boosting = boostReady(ship, boostHeld);
+    const c = centerOf(ship);
+    let ax = wantX;
+    let ay = wantY;
     const limit = engineLimit(ship, boosting);
     const accel = Math.hypot(ax, ay);
     if (accel > limit) {
