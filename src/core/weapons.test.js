@@ -61,21 +61,22 @@ test('an uncharged player laser only clicks', () => {
 test('a laser goes straight through empty space for its full length', () => {
     const game = testGame();
     Object.assign(game, {bodies: [], blackHoles: [], wormholes: [], asteroids: []});
-    const path = traceLaser(game, {x: 0, y: 0}, 0, () => {});
-    assert.equal(path.length, 151);
-    assert.ok(Math.abs(path[150].x - 1200) < 1e-9 && path[150].y === 0);
+    const paths = traceLaser(game, {x: 0, y: 0}, 0, () => {});
+    assert.equal(paths.length, 1);
+    assert.equal(paths[0].length, 151);
+    assert.ok(Math.abs(paths[0][150].x - 1200) < 1e-9 && paths[0][150].y === 0);
 });
 
 test('a laser bends towards a black hole and stops at an asteroid', () => {
     const game = testGame();
     Object.assign(game, {bodies: [], wormholes: [], asteroids: []});
     game.blackHoles = [{...game.sectors.get('1,1')?.blackHoles[0], x: 400, y: 200}];
-    const bent = traceLaser(game, {x: 0, y: 0}, 0, () => {});
+    const bent = traceLaser(game, {x: 0, y: 0}, 0, () => {}).flat();
     assert.ok(bent[bent.length - 1].y > 0, 'pulled towards +y');
 
     game.blackHoles = [];
     game.asteroids = [{...game.sectors.get('0,0')?.asteroids[0], x: 300, y: 0, radius: 20, dead: false}];
-    const stopped = traceLaser(game, {x: 0, y: 0}, 0, () => {});
+    const stopped = traceLaser(game, {x: 0, y: 0}, 0, () => {}).flat();
     assert.ok(stopped[stopped.length - 1].x < 300 && stopped.length < 40);
 });
 
@@ -98,4 +99,26 @@ test('a laser hits every enemy in its path once', () => {
         [false, true, true, false],
     );
     assert.equal(game.kills, 2);
+});
+
+test('a shot carries the shooter velocity on top of its muzzle speed', () => {
+    const game = testGame();
+    Object.assign(game, {bodies: [], blackHoles: [], wormholes: [], asteroids: []});
+    const player = Object.assign(game.ships[0], {vx: 3, vy: -2, aimAngle: 0, weapons: ['pistol', null]});
+    shoot(game, player);
+    const bullet = /** @type {import('../types.js').Bullet} */ (game.projectiles[0]);
+    assert.equal(bullet.vx, 3 + 18);
+    assert.equal(bullet.vy, -2);
+});
+
+test('a laser aimed into a wormhole mouth comes out of the other mouth', () => {
+    const game = testGame();
+    Object.assign(game, {bodies: [], blackHoles: [], asteroids: []});
+    const alpha = game.wormholes.find((w) => w.id === 'alpha');
+    assert.ok(alpha);
+    game.wormholes = [alpha, {...alpha, id: 'omega', targetId: 'alpha', x: alpha.x + 5000, y: alpha.y}];
+    const paths = traceLaser(game, {x: alpha.x - 300, y: alpha.y}, 0, () => {});
+    assert.equal(paths.length, 2);
+    const exit = paths[1][paths[1].length - 1];
+    assert.ok(exit.x > alpha.x + 5000 && Math.abs(exit.y - alpha.y) < 1, `ended at ${exit.x}, ${exit.y}`);
 });

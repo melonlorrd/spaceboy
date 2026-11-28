@@ -1,12 +1,13 @@
 // The text shown in the HUD bar, worked out from the game state.
 
+import {C} from './gravity.js';
+
 /**
  * @typedef {import('../types.js').Game} Game
  * @typedef {import('../types.js').HudView} HudView
  * @typedef {import('../types.js').Weapon} Weapon
  */
 
-const LIGHT_HOURS_PER_UNIT = 0.42;
 const FRAMES_PER_SECOND = 60;
 
 /** @type {Record<Weapon, string>} */
@@ -21,7 +22,7 @@ export function hudView(game) {
     return {
         health: percent(p.hp, p.maxHp),
         fuel: percent(p.fuel, p.maxFuel),
-        speed: `${(Math.hypot(p.vx, p.vy) * LIGHT_HOURS_PER_UNIT).toFixed(2)} LH`,
+        speed: `${(Math.hypot(p.vx, p.vy) / C).toFixed(3)} c`,
         weapons: p.weapons.map((w, i) => `${p.weaponIndex === i ? '> ' : ''}${w ? WEAPON_NAMES[w] : 'EMPTY'}`).join(' | '),
         bombs: String(p.bombs),
         status: p.deflector && p.deflectorTimer > 0 ? `DEFLECTOR: ${Math.ceil(p.deflectorTimer / FRAMES_PER_SECOND)}S` : null,

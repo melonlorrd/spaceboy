@@ -4,7 +4,16 @@ import {test} from 'node:test';
 import {idleControls, runFrames, seededRng, testGame} from '../testing.js';
 import {frameStep, isOver, stepGame} from './game.js';
 import {SECTOR_SIZE} from './sectors.js';
-import {createShip} from './ship.js';
+import {BOOST_COST_PER_DV, BOOST_RESTART, centerOf, createShip} from './ship.js';
+
+/**
+ * Clears away every star, planet, black hole, wormhole and asteroid, leaving flat empty space.
+ * @param {import('../types.js').Game} game
+ */
+function emptySpace(game) {
+    Object.assign(game, {bodies: [], blackHoles: [], wormholes: [], asteroids: []});
+    return game;
+}
 
 test('frameStep', async (t) => {
     const cases = [
@@ -57,7 +66,7 @@ test('long random play keeps every number finite', () => {
 });
 
 test('a bomb explodes without stopping the game and damages ships in range', () => {
-    const game = testGame();
+    const game = emptySpace(testGame());
     game.ships = [game.ships[0]];
     const p = game.ships[0];
     runFrames(game, 1, () => idleControls({bomb: true}));
@@ -68,7 +77,7 @@ test('a bomb explodes without stopping the game and damages ships in range', () 
 });
 
 test('flying away from your bomb keeps you safe', () => {
-    const game = testGame();
+    const game = emptySpace(testGame());
     game.ships = [game.ships[0]];
     runFrames(game, 1, () => idleControls({bomb: true}));
     runFrames(game, 200, () => idleControls({move: {x: -1, y: 0}}));
@@ -87,29 +96,99 @@ test('a torpedo hit does not stop the game', () => {
     assert.ok(game.score >= 1500);
 });
 
-test('flying into wormhole Alpha comes out at Omega', () => {
-    const game = testGame();
-    game.ships = [game.ships[0]];
-    const p = game.ships[0];
-    const alpha = game.wormholes.find((w) => w.id === 'alpha');
-    assert.ok(alpha);
-    Object.assign(p, {x: alpha.x - 19, y: alpha.y - 19 - 60, vx: 0, vy: 3});
-    runFrames(game, 30);
-    const omega = game.wormholes.find((w) => w.id === 'omega');
-    assert.ok(omega, 'the exit sector is loaded');
-    assert.ok(Math.hypot(p.x + 19 - omega.x, p.y + 19 - omega.y) < 400, 'the ship is near Omega');
-    assert.equal(p.hp, 90);
-    assert.ok(game.sounds.some((s) => s.name === 'wormholeEnter'));
+test('flying straight into wormhole Alpha comes out at Omega, and a fast transit costs more hull than a slow one', () => {
+    const transit = (/** @type {boolean} */ boost) => {
+        const game = testGame();
+        game.ships = [game.ships[0]];
+        const p = game.ships[0];
+        const alpha = game.wormholes.find((w) => w.id === 'alpha');
+        assert.ok(alpha);
+        Object.assign(p, {x: alpha.x - 19, y: alpha.y - 19 - 300, vx: 0, vy: 0});
+        let frames = 0;
+        while (
+            !game.wormholes.some((w) => w.id === 'omega' && Math.hypot(centerOf(p).x - w.x, centerOf(p).y - w.y) < 400) &&
+            frames < 300
+        ) {
+            runFrames(game, 1, () => idleControls({move: {x: 0, y: 1}, moveHeld: true, boost}));
+            frames++;
+        }
+        assert.ok(frames < 300, 'the ship came out near Omega');
+        assert.ok(game.sounds.some((s) => s.name === 'wormholeEnter'));
+        return 100 - p.hp;
+    };
+    const slow = transit(false);
+    const fast = transit(true);
+    assert.ok(slow > 0 && slow < 25, `slow transit cost ${slow}`);
+    assert.ok(fast > slow * 1.5, `fast transit cost ${fast}, slow ${slow}`);
 });
 
 test('crossing an event horizon ends the game', () => {
     const game = testGame();
     game.ships = [game.ships[0]];
     const p = game.ships[0];
+    p.hp = 1e9;
     Object.assign(p, {x: SECTOR_SIZE * 1.5 - 19, y: SECTOR_SIZE * 1.5 - 19 - 60});
     runFrames(game, 120);
     assert.ok(isOver(game));
     assert.ok(game.texts.some((t) => t.text === 'CRUSHED BY SINGULARITY'));
+});
+
+test('tides shred a ship before it reaches a stellar black hole horizon', () => {
+    const game = testGame();
+    game.ships = [game.ships[0]];
+    const p = game.ships[0];
+    Object.assign(p, {x: SECTOR_SIZE * 1.5 - 19, y: SECTOR_SIZE * 1.5 - 19 - 120});
+    runFrames(game, 120);
+    assert.ok(isOver(game));
+    assert.ok(!game.texts.some((t) => t.text === 'CRUSHED BY SINGULARITY'));
+});
+
+test('with no input the flight computer holds the ship still against the sun pull', () => {
+    const game = testGame();
+    game.ships = [game.ships[0]];
+    const start = centerOf(game.ships[0]);
+    runFrames(game, 600);
+    const end = centerOf(game.ships[0]);
+    assert.ok(Math.hypot(end.x - start.x, end.y - start.y) < 5);
+});
+
+test('engines cannot hold a ship that close to a black hole', () => {
+    const game = testGame();
+    game.ships = [game.ships[0]];
+    const p = game.ships[0];
+    p.hp = 1e9;
+    const hole = {x: SECTOR_SIZE * 1.5, y: SECTOR_SIZE * 1.5};
+    Object.assign(p, {x: hole.x - 19, y: hole.y - 19 - 200});
+    runFrames(game, 30, () => idleControls({move: {x: 0, y: -1}, moveHeld: true, boost: true}));
+    assert.ok(Math.hypot(centerOf(p).x - hole.x, centerOf(p).y - hole.y) < 200, 'pulled in despite full thrust away');
+});
+
+test('a dropped bomb falls towards the sun while the flight computer holds the ship', () => {
+    const game = testGame();
+    game.ships = [game.ships[0]];
+    const sun = game.bodies.find((b) => b.name === 'SOL PRIME');
+    assert.ok(sun);
+    runFrames(game, 1, () => idleControls({bomb: true}));
+    const bomb = game.projectiles.find((b) => b.kind === 'bomb');
+    assert.ok(bomb && bomb.kind === 'bomb');
+    const before = Math.hypot(bomb.x - sun.x, bomb.y - sun.y);
+    runFrames(game, 100);
+    assert.ok(Math.hypot(bomb.x - sun.x, bomb.y - sun.y) < before - 30);
+});
+
+test('planets move along their Kepler orbits', () => {
+    const game = emptySpace(testGame());
+    game.ships = [game.ships[0]];
+    const terra = testGame().bodies.find((b) => b.name === 'TERRA NOVA');
+    assert.ok(terra?.orbit);
+    game.bodies = [terra];
+    const period = (2 * Math.PI) / terra.orbit.rate;
+    const start = {x: terra.x, y: terra.y};
+    runFrames(game, Math.round(period / 4));
+    const turned =
+        Math.atan2(terra.y - terra.orbit.cy, terra.x - terra.orbit.cx) - Math.atan2(start.y - terra.orbit.cy, start.x - terra.orbit.cx);
+    assert.ok(Math.abs(Math.atan2(Math.sin(turned), Math.cos(turned)) - Math.PI / 2) < 0.01);
+    assert.ok(Math.abs(Math.hypot(terra.x - terra.orbit.cx, terra.y - terra.orbit.cy) - terra.orbit.radius) < 1e-9);
 });
 
 test('an enemy that falls into a star pays its bounty', () => {
@@ -149,15 +228,34 @@ test('the high score follows the score up but never down', () => {
     assert.equal(game.highScore, 800);
 });
 
-test('boosting burns fuel and fuel recovers when not boosting', () => {
-    const game = testGame();
+test('the afterburner spends power for the velocity change it delivers, not for speed', () => {
+    const game = emptySpace(testGame());
     game.ships = [game.ships[0]];
     const p = game.ships[0];
-    runFrames(game, 60, () => idleControls({move: {x: 0, y: 1}, moveHeld: true, boost: true}));
-    assert.ok(p.fuel < 60 && p.fuel >= 0, String(p.fuel));
+    const boostDown = () => idleControls({move: {x: 0, y: 1}, moveHeld: true, boost: true});
+    runFrames(game, 60, boostDown);
+    const spent = 100 - p.fuel;
+    const speed = Math.hypot(p.vx, p.vy);
+    assert.ok(Math.abs(spent - BOOST_COST_PER_DV * speed) < BOOST_COST_PER_DV * 0.5, `spent ${spent} reaching ${speed}`);
+    runFrames(game, 60, boostDown);
+    assert.ok(100 - p.fuel - spent < 0.5, 'coasting at boost speed is free');
     assert.ok(p.boosting);
-    const low = p.fuel;
-    runFrames(game, 30, () => idleControls({move: {x: 0, y: 1}, moveHeld: true}));
-    assert.ok(p.fuel > low);
-    assert.ok(!p.boosting && p.thrusting);
+});
+
+test('weaving on the afterburner drains it, it stays off while held, and relights after recharging', () => {
+    const game = emptySpace(testGame());
+    game.ships = [game.ships[0]];
+    const p = game.ships[0];
+    const weave = (/** @type {number} */ i) => idleControls({move: {x: i % 40 < 20 ? 1 : -1, y: 0}, moveHeld: true, boost: true});
+    runFrames(game, 400, weave);
+    assert.equal(p.fuel, 0);
+    assert.ok(!p.boosting);
+    runFrames(game, 60, weave);
+    assert.equal(p.fuel, 0, 'no recharge while boost is held');
+    runFrames(game, Math.ceil(BOOST_RESTART / 0.8) - 2, () => idleControls());
+    runFrames(game, 1, weave);
+    assert.ok(!p.boosting, 'not relit below the restart level');
+    runFrames(game, 10, () => idleControls());
+    runFrames(game, 1, weave);
+    assert.ok(p.boosting, 'relit once recharged');
 });

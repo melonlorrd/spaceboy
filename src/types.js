@@ -15,40 +15,53 @@
  * A dot of light: field stars, parallax stars and stars seen through a wormhole throat use it.
  * @typedef {{x: number, y: number, size: number, alpha: number, color: string}} Speck
  *
- * Ambient dust that drifts and gets pulled by black holes and wormholes.
- * @typedef {{x: number, y: number, vx: number, vy: number, size: number, color: string, tint: string | null}} Debris
+ * Ambient dust that drifts under gravity and through wormholes.
+ * @typedef {{x: number, y: number, vx: number, vy: number, size: number, color: string, tint: string | null, throat: Throat | null}} Debris
  *
- * A spark circling into a wormhole or black hole; distRatio goes from 1 (outside) to 0 (throat).
- * @typedef {{distRatio: number, angle: number, speed: number, size: number, color: string}} Inflow
+ * Where something is inside a wormhole: proper radial distance l from the throat (l >= 0, on the side of mouth),
+ * its rate dl, the world angle phi around the mouth and the conserved angular momentum h. crossed flips at each transit.
+ * @typedef {{mouth: Vec, other: Vec, b0: number, l: number, dl: number, phi: number, h: number, crossed: boolean}} Throat
+ *
+ * A parcel of gas in a black hole's accretion disk, coloured by its temperature.
+ * @typedef {{radius: number, angle: number, size: number, color: string}} DiskParcel
+ *
+ * A background star's image after lensing: tangential and radial are how much it is stretched along and across the arc.
+ * @typedef {{x: number, y: number, tangential: number, radial: number, angle: number}} LensImage
  *
  * A star seen through a wormhole throat, placed by angle and fraction of the throat radius.
  * @typedef {{angle: number, radiusRatio: number, size: number, brightness: number, speed: number, color: string}} ThroatStar
  *
- * @typedef {'blue_supergiant' | 'yellow_main_sequence' | 'red_supergiant' | 'white_dwarf' | 'pulsar'} StarKind
+ * @typedef {'blue_supergiant' | 'yellow_main_sequence' | 'red_supergiant' | 'white_dwarf' | 'pulsar' | 'red_dwarf'} StarKind
  * @typedef {'terrestrial' | 'gas_giant' | 'ice' | 'lava'} PlanetKind
  *
- * A star or planet. Planet-only fields are null or zero on stars and the other way round.
+ * A circular Kepler orbit around (cx, cy): angle = phase + rate * time, with rate = sqrt(GM / radius^3) in radians per frame.
+ * @typedef {{cx: number, cy: number, radius: number, phase: number, rate: number}} Orbit
+ *
+ * A star or planet. mass is in solar masses and mu = G * mass. heatRadius is where radiated heat starts to hurt a hull.
+ * Planet-only fields are null or zero on stars and the other way round.
  * @typedef {{
  *   type: 'star' | 'planet', subtype: StarKind | PlanetKind, name: string,
- *   x: number, y: number, radius: number, gravityRadius: number, gravityStrength: number,
- *   heatRadius: number, heatDmgMult: number,
+ *   x: number, y: number, vx: number, vy: number, radius: number, mass: number, mu: number, temperature: number,
+ *   heatRadius: number, orbit: Orbit | null,
  *   color: string, coreColor: string, coronaColor: string,
  *   bandColor: string | null, landColor: string | null, cloudColor: string | null, atmosphereColor: string | null,
  *   ringInner: number, ringOuter: number, ringColor: string | null, tilt: number,
  *   pulse: number, rotation: number, beamAngle: number,
  * }} Body
  *
- * One mouth of a traversable wormhole pair; targetId names the partner mouth.
+ * One mouth of an Ellis wormhole pair with throat radius b0 = throatRadius; targetId names the partner mouth.
  * @typedef {{
  *   id: string, targetId: string, name: string, x: number, y: number, targetX: number, targetY: number,
- *   throatRadius: number, shadowRadius: number, lensRadius: number, pullRadius: number,
- *   rotation: number, throatStars: ThroatStar[], inflow: Inflow[],
+ *   throatRadius: number, rotation: number, throatStars: ThroatStar[],
  * }} Wormhole
  *
- * A spinning black hole; spin is 1 or -1 and sets the swirl direction.
+ * A black hole of mass solar masses with horizon rs = 2GM/c^2. spin is the signed dimensionless spin in (-1, 1).
+ * photonSphere is 1.5 rs, shadowRadius (3 sqrt 3 / 2) rs, isco 3 rs; diskPeak is the hottest disk temperature in kelvin
+ * and diskProfile the disk's colour as gradient stops from isco (0) to diskOuter (1).
  * @typedef {{
- *   name: string, x: number, y: number, shadowRadius: number, ergosphereRadius: number, tidalRadius: number,
- *   gravityRadius: number, accretionRadius: number, spin: number, rotation: number, inflow: Inflow[],
+ *   name: string, x: number, y: number, mass: number, mu: number, rs: number, spin: number,
+ *   photonSphere: number, shadowRadius: number, isco: number, diskOuter: number, diskPeak: number, diskProfile: [number, string][],
+ *   rotation: number, disk: DiskParcel[],
  * }} BlackHole
  *
  * How far an object is stretched towards a black hole, and in which direction.
@@ -57,7 +70,7 @@
  * @typedef {{
  *   id: string, x: number, y: number, vx: number, vy: number, radius: number, angle: number, vRot: number,
  *   hp: number, maxHp: number, dead: boolean, vertices: Vec[], craters: {x: number, y: number, r: number}[],
- *   stretch: Stretch | null,
+ *   stretch: Stretch | null, throat: Throat | null,
  * }} Asteroid
  *
  * @typedef {'pistol' | 'smg' | 'laser' | 'torpedo'} Weapon
@@ -71,23 +84,25 @@
  *   speedMod: number, preferDist: number, aggroRange: number, color: string, shirtColor: string,
  *   aimAngle: number, thrustAngle: number, thrusting: boolean, boosting: boolean,
  *   deflector: boolean, deflectorTimer: number, flashTimer: number, showHealthTimer: number,
- *   fireCooldown: number, swapCooldown: number, bombCooldown: number, teleportCooldown: number,
+ *   fireCooldown: number, swapCooldown: number, bombCooldown: number,
  *   aiTimer: number, dodgeCooldown: number, wanderTimer: number, wanderAngle: number, stuckTimer: number,
- *   lastX: number, lastY: number, path: Vec[], stretch: Stretch | null,
+ *   lastX: number, lastY: number, path: Vec[], stretch: Stretch | null, throat: Throat | null,
  * }} Ship
  *
  * @typedef {{
  *   kind: 'normal' | 'torpedo' | 'bomb', x: number, y: number, px: number, py: number, vx: number, vy: number,
- *   owner: Ship, damage: number, size: number, timer: number, teleported: boolean,
+ *   owner: Ship, damage: number, size: number, timer: number, throat: Throat | null,
  * }} Bullet
  *
- * The fading trace a laser shot leaves along its bent path.
- * @typedef {{kind: 'laser', path: Vec[], timer: number}} LaserTrail
+ * The fading trace a laser shot leaves along its bent path; a new path starts each time it goes through a wormhole.
+ * @typedef {{kind: 'laser', paths: Vec[][], timer: number}} LaserTrail
  *
  * @typedef {Bullet | LaserTrail} Projectile
  *
  * @typedef {'durability' | 'deflector' | 'bomb' | Weapon} CrateKind
- * @typedef {{x: number, y: number, w: number, h: number, kind: CrateKind, bob: number, dead: boolean}} Crate
+ * @typedef {{
+ *   x: number, y: number, vx: number, vy: number, w: number, h: number, kind: CrateKind, bob: number, dead: boolean, throat: Throat | null,
+ * }} Crate
  *
  * A short-lived visual effect: sparks slow down, puffs keep their speed, exhaust streaks from px,py to x,y.
  * @typedef {{
@@ -105,9 +120,9 @@
  * A sound the game wants played; variant picks a weapon sound or a large explosion.
  * @typedef {{name: SoundName, variant: string}} SoundCue
  *
- * The whole game. Core functions update it in place; ui reads it.
+ * The whole game. Core functions update it in place; ui reads it. time counts 60 Hz frames since the start.
  * @typedef {{
- *   rng: Rng, difficulty: Difficulty, view: View, camera: Vec,
+ *   rng: Rng, difficulty: Difficulty, view: View, camera: Vec, time: number,
  *   shake: number, shakeOffset: Vec, radarSweep: number,
  *   score: number, highScore: number, kills: number, spawnTimerMs: number, crateTimerMs: number,
  *   ships: Ship[], projectiles: Projectile[], particles: Particle[], crates: Crate[], texts: FloatingText[],

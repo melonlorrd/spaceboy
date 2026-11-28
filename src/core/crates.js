@@ -1,8 +1,7 @@
-// Supply crates: drifting, falling through wormholes and black holes, and being picked up.
+// Supply crates: falling freely under gravity and through wormholes, and being picked up.
 
 import {burst, floatText, playSound, tidalDisruption} from './effects.js';
-import {BLACK_HOLE_PULL, pullStrength, WORMHOLE_PULL} from './gravity.js';
-import {partnerOf} from './wormholes.js';
+import {moveBox} from './motion.js';
 
 /**
  * @typedef {import('../types.js').Game} Game
@@ -30,9 +29,11 @@ export function randomCrateKind(rng) {
  * @param {number} x
  * @param {number} y
  * @param {CrateKind} kind
+ * @param {number} [vx]
+ * @param {number} [vy]
  */
-export function spawnCrate(game, x, y, kind) {
-    game.crates.push({x, y, w: CRATE_SIZE, h: CRATE_SIZE, kind, bob: game.rng() * Math.PI * 2, dead: false});
+export function spawnCrate(game, x, y, kind, vx = 0, vy = 0) {
+    game.crates.push({x, y, vx, vy, w: CRATE_SIZE, h: CRATE_SIZE, kind, bob: game.rng() * Math.PI * 2, dead: false, throat: null});
 }
 
 /**
@@ -77,48 +78,24 @@ export function applyPickup(ship, kind) {
  */
 function updateCrate(game, crate, dt) {
     crate.bob += 0.05 * dt;
-    applyWormholes(game, crate, dt);
-    applyBlackHoles(game, crate, dt);
-    if (!crate.dead) {
-        checkPickup(game, crate);
+    const {captured, transited} = moveBox(game, crate, dt);
+    if (captured) {
+        crate.dead = true;
+        tidalDisruption(game, crate.x + crate.w / 2, crate.y + crate.h / 2);
+        return;
     }
-}
-
-/**
- * @param {Game} game
- * @param {Crate} crate
- * @param {number} dt
- */
-function applyWormholes(game, crate, dt) {
-    for (const wh of game.wormholes) {
-        const dist = distanceTo(crate, wh);
-        nudge(crate, wh, dist, pullStrength(WORMHOLE_PULL.crate, dist, wh.pullRadius) * dt);
-        const exit = partnerOf(game, wh);
-        if (dist < wh.shadowRadius && exit.mouth) {
-            crate.x = exit.x - crate.w / 2 + (game.rng() - 0.5) * 35;
-            crate.y = exit.y - crate.h / 2 + (game.rng() - 0.5) * 35;
-            burst(game, exit.x, exit.y, '#cfe8ff', 12, 3);
-            playSound(game, 'wormholeExit');
-            return;
-        }
+    if (transited) {
+        burst(game, crate.x + crate.w / 2, crate.y + crate.h / 2, '#cfe8ff', 12, 3);
+        playSound(game, 'wormholeExit');
     }
-}
-
-/**
- * @param {Game} game
- * @param {Crate} crate
- * @param {number} dt
- */
-function applyBlackHoles(game, crate, dt) {
-    for (const bh of game.blackHoles) {
-        const dist = distanceTo(crate, bh);
-        nudge(crate, bh, dist, pullStrength(BLACK_HOLE_PULL.crate, dist, bh.gravityRadius) * dt);
-        if (dist <= bh.shadowRadius) {
-            crate.dead = true;
-            tidalDisruption(game, crate.x + crate.w / 2, crate.y + crate.h / 2);
-            return;
-        }
+    const cx = crate.x + crate.w / 2;
+    const cy = crate.y + crate.h / 2;
+    if (game.bodies.some((b) => Math.hypot(b.x - cx, b.y - cy) <= b.radius)) {
+        crate.dead = true;
+        burst(game, cx, cy, '#7f8c8d', 8, 3);
+        return;
     }
+    checkPickup(game, crate);
 }
 
 /**
@@ -161,27 +138,4 @@ function equipWeapon(ship, weapon) {
         return;
     }
     ship.weapons[ship.weaponIndex] = weapon;
-}
-
-/**
- * @param {Crate} crate
- * @param {{x: number, y: number}} point
- */
-function distanceTo(crate, point) {
-    return Math.hypot(point.x - (crate.x + crate.w / 2), point.y - (crate.y + crate.h / 2));
-}
-
-/**
- * Crates have no velocity, so gravity moves them directly.
- * @param {Crate} crate
- * @param {{x: number, y: number}} point
- * @param {number} dist
- * @param {number} pull
- */
-function nudge(crate, point, dist, pull) {
-    if (pull === 0) {
-        return;
-    }
-    crate.x += ((point.x - (crate.x + crate.w / 2)) / dist) * pull;
-    crate.y += ((point.y - (crate.y + crate.h / 2)) / dist) * pull;
 }

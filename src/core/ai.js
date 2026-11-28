@@ -52,8 +52,8 @@ export function steerEnemy(game, ship, player, dt) {
                 move = approach(ship, player, dist);
             }
         } else if (Math.floor(ship.aiTimer) % 120 === 0) {
-            ship.vx = (game.rng() - 0.5) * 5;
-            ship.vy = (game.rng() - 0.5) * 5;
+            ship.wanderTimer = WANDER_FRAMES;
+            ship.wanderAngle = game.rng() * Math.PI * 2;
         }
     }
 

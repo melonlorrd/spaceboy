@@ -1,6 +1,6 @@
 // Drawing one frame of the game world onto the main canvas.
 
-import {lensPoint} from '../core/lensing.js';
+import {lensesOf, lensImages} from '../core/lensing.js';
 import {drawBlackHole, drawBody, drawWormhole} from './draw-bodies.js';
 import {drawAsteroid, drawCrate, drawParticle, drawProjectile, drawText} from './draw-objects.js';
 import {drawShip} from './draw-ship.js';
@@ -19,6 +19,8 @@ const DEEP_PARALLAX = 0.08;
 const MID_PARALLAX = 0.28;
 const MIN_PARALLAX_WRAP = 2500;
 const SMEAR_VISIBLE = 1.15;
+const MAX_SMEAR = 40;
+const DEFAULT_LIGHT = (-3 * Math.PI) / 4;
 
 /**
  * @param {CanvasRenderingContext2D} ctx
@@ -30,10 +32,11 @@ export function drawWorld(ctx, game, timeMs) {
     ctx.fillStyle = SPACE_COLOR;
     ctx.fillRect(0, 0, width, height);
 
+    const lenses = lensesOf(game);
     ctx.save();
     ctx.scale(scale, scale);
-    drawParallax(ctx, game, game.parallaxDeep, DEEP_PARALLAX);
-    drawParallax(ctx, game, game.parallaxMid, MID_PARALLAX);
+    drawParallax(ctx, game, lenses, game.parallaxDeep, DEEP_PARALLAX);
+    drawParallax(ctx, game, lenses, game.parallaxMid, MID_PARALLAX);
     ctx.globalAlpha = 1;
     ctx.restore();
 
@@ -44,12 +47,14 @@ export function drawWorld(ctx, game, timeMs) {
 
     for (const star of game.stars) {
         if (inView(view, star.x, star.y, 0)) {
-            drawLensedStar(ctx, game, star);
+            drawLensedStar(ctx, lenses, star);
         }
     }
+    const suns = game.bodies.filter((b) => b.type === 'star');
     for (const body of game.bodies) {
-        if (inView(view, body.x, body.y, body.radius * 3.8)) {
-            drawBody(ctx, body);
+        if (inView(view, body.x, body.y, Math.max(body.radius * 3.8, body.heatRadius))) {
+            const light = body.orbit ? Math.atan2(body.orbit.cy - body.y, body.orbit.cx - body.x) : lightFrom(suns, body.x, body.y);
+            drawBody(ctx, body, light);
         }
     }
     for (const wh of game.wormholes) {
@@ -58,13 +63,13 @@ export function drawWorld(ctx, game, timeMs) {
         }
     }
     for (const bh of game.blackHoles) {
-        if (inView(view, bh.x, bh.y, bh.gravityRadius)) {
+        if (inView(view, bh.x, bh.y, bh.diskOuter * 2)) {
             drawBlackHole(ctx, bh);
         }
     }
     for (const ast of game.asteroids) {
         if (!ast.dead && inView(view, ast.x, ast.y, ast.radius)) {
-            drawAsteroid(ctx, ast);
+            drawAsteroid(ctx, ast, lightFrom(suns, ast.x, ast.y));
         }
     }
     for (const d of game.debris) {
@@ -123,13 +128,15 @@ export function drawDeathScreen(ctx, size, result) {
 }
 
 /**
- * A layer of distant stars that scrolls slower than the camera and wraps around.
+ * A layer of distant stars that scrolls slower than the camera and wraps around. They are the far background, so
+ * masses and wormholes in the scene lens them where they appear on the sky.
  * @param {CanvasRenderingContext2D} ctx
  * @param {Game} game
+ * @param {import('../core/lensing.js').Lens[]} lenses
  * @param {Speck[]} layer
  * @param {number} factor
  */
-function drawParallax(ctx, game, layer, factor) {
+function drawParallax(ctx, game, lenses, layer, factor) {
     const viewW = game.view.width / game.view.scale;
     const viewH = game.view.height / game.view.scale;
     const wrapW = Math.max(MIN_PARALLAX_WRAP, viewW * 1.5);
@@ -138,38 +145,54 @@ function drawParallax(ctx, game, layer, factor) {
         const x = wrap(s.x - game.camera.x * factor, wrapW);
         const y = wrap(s.y - game.camera.y * factor, wrapH);
         if (x < viewW && y < viewH) {
-            ctx.globalAlpha = s.alpha;
-            ctx.fillStyle = s.color;
-            ctx.beginPath();
-            ctx.arc(x, y, s.size, 0, TAU);
-            ctx.fill();
+            ctx.save();
+            ctx.translate(-game.camera.x, -game.camera.y);
+            drawLensedStar(ctx, lenses, {...s, x: x + game.camera.x, y: y + game.camera.y});
+            ctx.restore();
         }
     }
 }
 
 /**
+ * Draws each lensed image of a background star, smeared along its arc and keeping the star's surface brightness.
  * @param {CanvasRenderingContext2D} ctx
- * @param {Game} game
+ * @param {import('../core/lensing.js').Lens[]} lenses
  * @param {Speck} star
  */
-function drawLensedStar(ctx, game, star) {
-    const lensed = lensPoint(game.wormholes, game.blackHoles, star.x, star.y);
-    if (!lensed.visible) {
-        return;
-    }
+function drawLensedStar(ctx, lenses, star) {
     ctx.save();
-    ctx.globalAlpha = Math.min(1, star.alpha * lensed.brightness);
+    ctx.globalAlpha = star.alpha;
     ctx.fillStyle = star.color;
-    ctx.beginPath();
-    if (lensed.stretch > SMEAR_VISIBLE) {
-        ctx.translate(lensed.x, lensed.y);
-        ctx.rotate(lensed.angle);
-        ctx.ellipse(0, 0, Math.max(1, star.size * lensed.stretch * 1.3), Math.max(0.6, star.size * 0.75), 0, 0, TAU);
-    } else {
-        ctx.arc(lensed.x, lensed.y, star.size, 0, TAU);
+    for (const image of lensImages(lenses, star.x, star.y, star.size)) {
+        ctx.beginPath();
+        if (image.tangential > SMEAR_VISIBLE) {
+            const along = Math.min(MAX_SMEAR, star.size * image.tangential);
+            ctx.ellipse(image.x, image.y, along, Math.max(0.5, star.size * image.radial), image.angle, 0, TAU);
+        } else {
+            ctx.arc(image.x, image.y, Math.max(0.5, star.size * Math.sqrt(image.tangential * image.radial)), 0, TAU);
+        }
+        ctx.fill();
     }
-    ctx.fill();
     ctx.restore();
+}
+
+/**
+ * The direction towards the nearest star, or from the upper left when no star is loaded.
+ * @param {import('../types.js').Body[]} suns
+ * @param {number} x
+ * @param {number} y
+ */
+function lightFrom(suns, x, y) {
+    let best = null;
+    let bestDist = Infinity;
+    for (const sun of suns) {
+        const dist = Math.hypot(sun.x - x, sun.y - y);
+        if (dist < bestDist) {
+            bestDist = dist;
+            best = sun;
+        }
+    }
+    return best ? Math.atan2(best.y - y, best.x - x) : DEFAULT_LIGHT;
 }
 
 /**

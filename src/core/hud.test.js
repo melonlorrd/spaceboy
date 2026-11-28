@@ -57,7 +57,7 @@ test('hudView', async (t) => {
             {
                 health: '100%',
                 fuel: '100%',
-                speed: '0.00 LH',
+                speed: '0.000 c',
                 weapons: '> PISTOL | EMPTY',
                 bombs: '5',
                 status: null,
@@ -73,7 +73,7 @@ test('hudView', async (t) => {
             },
             {weapons: 'SMG | > LASER'},
         ],
-        ['speed in light-hours', (g) => Object.assign(g.ships[0], {vx: 3, vy: 4}), {speed: '2.10 LH'}],
+        ['speed as a fraction of light speed', (g) => Object.assign(g.ships[0], {vx: 21, vy: 28}), {speed: '0.500 c'}],
         ['deflector rounds seconds up', (g) => Object.assign(g.ships[0], {deflector: true, deflectorTimer: 61}), {status: 'DEFLECTOR: 2S'}],
         ['expired deflector shows nothing', (g) => Object.assign(g.ships[0], {deflector: true, deflectorTimer: 0}), {status: null}],
         ['dead player shows 0%', (g) => Object.assign(g.ships[0], {hp: -30}), {health: '0%'}],

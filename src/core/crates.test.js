@@ -67,7 +67,9 @@ test('the player scores for a pickup; an enemy does not', async (t) => {
             const {updateCrates} = await import('./crates.js');
             const game = testGame();
             const ship = game.ships[index];
-            game.crates = [{x: ship.x + 5, y: ship.y + 5, w: 20, h: 20, kind: 'smg', bob: 0, dead: false}];
+            game.crates = [
+                {x: ship.x + 5, y: ship.y + 5, vx: ship.vx, vy: ship.vy, w: 20, h: 20, kind: 'smg', bob: 0, dead: false, throat: null},
+            ];
             updateCrates(game, 1);
             assert.equal(game.crates.length, 0);
             assert.equal(game.score, want);

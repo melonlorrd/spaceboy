@@ -2,19 +2,20 @@
 
 import {steerEnemy} from './ai.js';
 import {updateAsteroids} from './asteroids.js';
+import {diskColor, starColor} from './blackbody.js';
 import {followPlayer, screenToWorld, updateShake, viewCenter} from './camera.js';
 import {updateCrates} from './crates.js';
 import {DIFFICULTIES} from './difficulty.js';
 import {updateParticles, updateTexts} from './effects.js';
-import {accelerateTowards, BLACK_HOLE_PULL, BLACK_HOLE_SWIRL, pullStrength, swirlStrength, WORMHOLE_PULL} from './gravity.js';
+import {circularSpeedBlackHole} from './gravity.js';
 import {applyHazards} from './hazards.js';
+import {moveFreely} from './motion.js';
 import {updateProjectiles} from './projectiles.js';
 import {updateRadarSweep} from './radar.js';
-import {SECTOR_SIZE, updateSectors} from './sectors.js';
+import {SECTOR_SIZE, updateOrbits, updateSectors} from './sectors.js';
 import {centerOf, createShip, move, thrust, tickTimers} from './ship.js';
 import {spawnOpeningWave, updateSpawning} from './spawning.js';
 import {useWeapons} from './weapons.js';
-import {partnerOf} from './wormholes.js';
 
 /**
  * @typedef {import('../types.js').Game} Game
@@ -31,6 +32,11 @@ const PARALLAX_FIELD = 2500;
 const DEBRIS_FIELD = 5000;
 const DEBRIS_RESPAWN_FIELD = 3200;
 const PULSAR_SPIN = 0.04;
+/** How fast disk gas spirals in. Real viscous inflow is far slower; this keeps the disk visibly alive. */
+const DISK_DRIFT = 0.04;
+/** Inside the innermost stable orbit there are no circular orbits, so gas plunges at this fraction of the orbital speed. */
+const PLUNGE_FRACTION = 0.5;
+/** @typedef {import('../types.js').BlackHole} BlackHole */
 
 /**
  * Sets up a new game with the player at the start of the home sector and the opening enemies around them.
@@ -46,6 +52,7 @@ export function createGame({difficulty, rng, view, highScore}) {
         view,
         // Starts unscaled, so on small screens the camera visibly eases into place on the first frames.
         camera: {x: player.x + player.w / 2 - view.width / 2, y: player.y + player.h / 2 - view.height / 2},
+        time: 0,
         shake: 0,
         shakeOffset: {x: 0, y: 0},
         radarSweep: 0,
@@ -60,8 +67,8 @@ export function createGame({difficulty, rng, view, highScore}) {
         crates: [],
         texts: [],
         stars: [],
-        parallaxDeep: parallaxLayer(rng, 220, {size: [0.4, 1.4], alpha: [0.25, 0.4], white: 0.4, tints: ['#b8d8ff', '#ffe8c2']}),
-        parallaxMid: parallaxLayer(rng, 160, {size: [0.7, 2.2], alpha: [0.4, 0.5], white: 0.35, tints: ['#d0e6ff', '#fff0d0']}),
+        parallaxDeep: parallaxLayer(rng, 220, {size: [0.4, 1.4], alpha: [0.25, 0.4]}),
+        parallaxMid: parallaxLayer(rng, 160, {size: [0.7, 2.2], alpha: [0.4, 0.5]}),
         debris: debrisField(rng, 140),
         bodies: [],
         blackHoles: [],
@@ -99,8 +106,10 @@ export function isOver(game) {
  * @param {number} dt
  */
 export function stepGame(game, controls, dt) {
+    game.time += dt;
     const center = viewCenter(game);
     updateSectors(game, center.x, center.y);
+    updateOrbits(game);
     for (const body of game.bodies) {
         if (body.subtype === 'pulsar') {
             body.beamAngle = (body.beamAngle + PULSAR_SPIN * dt) % (Math.PI * 2);
@@ -137,13 +146,12 @@ function updateShip(game, ship, controls, dt) {
         return;
     }
     tickTimers(ship, dt);
-    applyHazards(game, ship, dt);
     const dir = ship.isPlayer ? steerPlayer(game, ship, controls) : steerEnemy(game, ship, game.ships[0], dt);
-    thrust(game, ship, dir.x, dir.y, ship.isPlayer && controls.boost, dt);
+    const engine = thrust(game, ship, dir.x, dir.y, ship.isPlayer && controls.boost, dt);
     if (ship.isPlayer && controls.moveHeld) {
         ship.thrusting = true;
     }
-    move(game, ship, dt);
+    applyHazards(game, ship, move(game, ship, dt, engine), dt);
 }
 
 /**
@@ -172,12 +180,11 @@ function steerPlayer(game, ship, controls) {
 }
 
 /**
- * Spins stars, planets, wormholes and black holes and moves their decorative inflow sparks.
+ * Spins stars, planets and wormholes, and moves accretion disk gas along its orbits.
  * @param {Game} game
  * @param {number} dt
  */
 function animateScenery(game, dt) {
-    const rng = game.rng;
     for (const body of game.bodies) {
         if (body.type === 'star') {
             body.pulse += 0.02 * dt;
@@ -190,64 +197,58 @@ function animateScenery(game, dt) {
         for (const s of wh.throatStars) {
             s.angle += s.speed * dt;
         }
-        for (const p of wh.inflow) {
-            p.distRatio -= p.speed * dt;
-            p.angle += (0.018 / (p.distRatio + 0.12)) * dt;
-            if (p.distRatio <= 0.05) {
-                p.distRatio = 0.95 + rng() * 0.05;
-                p.angle = rng() * Math.PI * 2;
-            }
-        }
     }
     for (const bh of game.blackHoles) {
-        bh.rotation = (bh.rotation + 0.0055 * bh.spin * dt) % (Math.PI * 2);
-        for (const p of bh.inflow) {
-            p.distRatio -= p.speed * dt;
-            p.angle += bh.spin * (0.022 / (p.distRatio * p.distRatio + 0.12)) * dt;
-            if (p.distRatio <= 0.04) {
-                p.distRatio = 0.95 + rng() * 0.05;
-                p.angle = rng() * Math.PI * 2;
-            }
+        bh.rotation = (bh.rotation + 0.0055 * Math.sign(bh.spin) * dt) % (Math.PI * 2);
+        animateDisk(game, bh, dt);
+    }
+}
+
+/**
+ * Disk gas orbits at the circular angular speed for its radius, in the direction of the hole's spin, drifts inwards,
+ * plunges once inside the innermost stable orbit, and is replaced at the outer edge when it crosses the horizon.
+ * @param {Game} game
+ * @param {BlackHole} bh
+ * @param {number} dt
+ */
+function animateDisk(game, bh, dt) {
+    const direction = Math.sign(bh.spin) || 1;
+    for (const p of bh.disk) {
+        const speed = circularSpeedBlackHole(bh, Math.max(p.radius, bh.rs * 1.5));
+        p.angle += ((direction * speed) / p.radius) * dt;
+        p.radius -= (p.radius > bh.isco ? DISK_DRIFT : speed * PLUNGE_FRACTION) * dt;
+        if (p.radius <= bh.rs) {
+            p.radius = bh.diskOuter;
+            p.angle = game.rng() * Math.PI * 2;
+        }
+        if (p.radius > bh.isco) {
+            p.color = diskColor(p.radius, bh.isco, bh.rs, bh.diskPeak);
         }
     }
 }
 
 /**
- * Drifts the ambient dust, which glows as black holes pull it in and reappears elsewhere once swallowed.
+ * Drifts the ambient dust under gravity and through wormholes. Dust inside a black hole's disk glows at the disk's
+ * temperature, and dust that crosses a horizon reappears elsewhere.
  * @param {Game} game
  * @param {number} dt
  */
 function updateDebris(game, dt) {
     const rng = game.rng;
     for (const d of game.debris) {
-        d.x += d.vx * dt;
-        d.y += d.vy * dt;
-        for (const bh of game.blackHoles) {
-            const dist = Math.hypot(bh.x - d.x, bh.y - d.y);
-            const pull = pullStrength(BLACK_HOLE_PULL.debris, dist, bh.gravityRadius) * dt;
-            const swirl = swirlStrength(BLACK_HOLE_SWIRL.debris, BLACK_HOLE_PULL.debris, dist, bh.gravityRadius) * bh.spin * dt;
-            accelerateTowards(d, d, bh, pull, swirl);
-            if (pull > 0) {
-                const n = Math.max(BLACK_HOLE_PULL.debris.minNorm, dist / bh.gravityRadius);
-                d.tint = n < 0.25 ? '#ffffff' : n < 0.5 ? '#f59e0b' : '#38bdf8';
-            }
-            if (dist <= bh.shadowRadius) {
-                d.x = bh.x + (rng() - 0.5) * DEBRIS_RESPAWN_FIELD;
-                d.y = bh.y + (rng() - 0.5) * DEBRIS_RESPAWN_FIELD;
-                d.vx = (rng() - 0.5) * 0.4;
-                d.vy = (rng() - 0.5) * 0.4;
-            }
+        const {captured} = moveFreely(game, d, dt);
+        if (captured) {
+            d.x = captured.x + (rng() - 0.5) * DEBRIS_RESPAWN_FIELD;
+            d.y = captured.y + (rng() - 0.5) * DEBRIS_RESPAWN_FIELD;
+            d.vx = (rng() - 0.5) * 0.4;
+            d.vy = (rng() - 0.5) * 0.4;
+            d.throat = null;
         }
-        for (const wh of game.wormholes) {
-            const dist = Math.hypot(wh.x - d.x, wh.y - d.y);
-            accelerateTowards(d, d, wh, pullStrength(WORMHOLE_PULL.debris, dist, wh.pullRadius) * dt);
-            if (dist <= wh.shadowRadius) {
-                const exit = partnerOf(game, wh);
-                const angle = rng() * Math.PI * 2;
-                d.x = exit.x + Math.cos(angle) * 60;
-                d.y = exit.y + Math.sin(angle) * 60;
-                d.vx = Math.cos(angle) * 3;
-                d.vy = Math.sin(angle) * 3;
+        d.tint = null;
+        for (const bh of game.blackHoles) {
+            const r = Math.hypot(bh.x - d.x, bh.y - d.y);
+            if (r < bh.diskOuter && r > bh.isco) {
+                d.tint = diskColor(r, bh.isco, bh.rs, bh.diskPeak);
             }
         }
     }
@@ -256,7 +257,7 @@ function updateDebris(game, dt) {
 /**
  * @param {Rng} rng
  * @param {number} count
- * @param {{size: [number, number], alpha: [number, number], white: number, tints: [string, string]}} look size and alpha are [min, spread]
+ * @param {{size: [number, number], alpha: [number, number]}} look size and alpha are [min, spread]
  * @returns {Speck[]}
  */
 function parallaxLayer(rng, count, look) {
@@ -267,7 +268,7 @@ function parallaxLayer(rng, count, look) {
             y: rng() * PARALLAX_FIELD,
             size: rng() * look.size[1] + look.size[0],
             alpha: rng() * look.alpha[1] + look.alpha[0],
-            color: rng() > look.white ? '#ffffff' : rng() > 0.5 ? look.tints[0] : look.tints[1],
+            color: starColor(rng()),
         });
     }
     return list;
@@ -288,6 +289,7 @@ function debrisField(rng, count) {
             size: rng() * 2.2 + 0.8,
             color: rng() > 0.5 ? '#94a3b8' : '#64748b',
             tint: null,
+            throat: null,
         });
     }
     return list;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
 import {seededRng, testGame} from '../testing.js';
-import {SECTOR_SIZE, sectorHash, sectorOf, updateSectors} from './sectors.js';
+import {HULL_MELTING_K, heatReach, SECTOR_SIZE, sectorHash, sectorOf, updateSectors} from './sectors.js';
 
 test('sectorHash', async (t) => {
     const cases = [
@@ -116,5 +116,34 @@ test('every generated object has finite numbers', () => {
                 assert.ok(Number.isFinite(value), `${key} is ${value}`);
             }
         }
+    }
+});
+
+test('heatReach is where a hull settles at its melting point, (R / 2)(T / T_melt)^2', async (t) => {
+    const cases = [
+        ['a star at the melting point heats nothing beyond half its radius', 40, HULL_MELTING_K, 20],
+        ['twice as hot reaches four times as far', 40, HULL_MELTING_K * 2, 80],
+        ['the home sun', 46, 5772, 23 * (5772 / HULL_MELTING_K) ** 2],
+    ];
+    for (const [name, radius, kelvin, want] of cases) {
+        await t.test(name, () => {
+            assert.ok(Math.abs(heatReach(radius, kelvin) - want) < 1e-9);
+        });
+    }
+});
+
+test('planets in generated systems orbit at the Kepler rate for their star', () => {
+    const game = testGame({seed: 5});
+    const rng = seededRng(4);
+    for (let i = 0; i < 30; i++) {
+        updateSectors(game, (rng() - 0.5) * SECTOR_SIZE * 100, (rng() - 0.5) * SECTOR_SIZE * 100);
+    }
+    const planets = game.bodies.filter((b) => b.orbit);
+    assert.ok(planets.length > 3);
+    for (const planet of planets) {
+        const host = game.bodies.find((b) => b.type === 'star' && b.x === planet.orbit?.cx && b.y === planet.orbit?.cy);
+        assert.ok(host && planet.orbit);
+        const want = Math.sqrt((host.mu + planet.mu) / planet.orbit.radius ** 3);
+        assert.ok(Math.abs(Math.abs(planet.orbit.rate) - want) < 1e-12);
     }
 });

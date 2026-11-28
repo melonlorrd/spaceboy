@@ -2,8 +2,10 @@
 
 import {hitsObstacle} from './collision.js';
 import {burst, playSound} from './effects.js';
+import {bendLight, insideHorizon} from './gravity.js';
 import {spawnBullet} from './projectiles.js';
 import {centerOf, damageShip} from './ship.js';
+import {enterThroat, mouthAt, partnerOf, stepThroat} from './wormholes.js';
 
 /**
  * @typedef {import('../types.js').Game} Game
@@ -16,8 +18,9 @@ const MUZZLE_DIST = 28;
 const SWAP_COOLDOWN = 15;
 const BOMB_COOLDOWN = 30;
 const BOMB_DAMAGE = 150;
-const LASER_STEPS = 150;
+const LASER_RANGE = 1200;
 const LASER_STEP_LENGTH = 8;
+const LASER_MAX_STEPS = 2000;
 const LASER_DAMAGE = 999;
 const LASER_TRAIL_FRAMES = 15;
 
@@ -96,40 +99,78 @@ export function shoot(game, ship) {
 }
 
 /**
- * Traces a laser path that bends around wormholes, black holes and stars, and returns the points it passed.
+ * Traces a laser beam as light: it bends around every mass along the Schwarzschild photon orbit, is swallowed inside a
+ * black hole's horizon and follows the Ellis geodesic through a wormhole. Returns the paths it drew, one per side.
  * @param {Game} game
  * @param {Vec} from
  * @param {number} angle
  * @param {(point: Vec, dir: Vec) => void} onStep called at each point the beam reaches
- * @returns {Vec[]}
+ * @returns {Vec[][]}
  */
 export function traceLaser(game, from, angle, onStep) {
-    let x = from.x;
-    let y = from.y;
-    const dir = {x: Math.cos(angle), y: Math.sin(angle)};
-    const path = [{x, y}];
-    for (let i = 0; i < LASER_STEPS; i++) {
-        for (const wh of game.wormholes) {
-            deflect(dir, x, y, wh.x, wh.y, wh.lensRadius, wh.throatRadius * 3.5, 75);
-        }
-        for (const bh of game.blackHoles) {
-            deflect(dir, x, y, bh.x, bh.y, bh.accretionRadius * 1.5, bh.shadowRadius * 5, 60);
-        }
-        for (const body of game.bodies) {
-            if (body.type === 'star') {
-                deflect(dir, x, y, body.x, body.y, body.radius * 3.5, body.radius * 2.2, 120);
+    const ray = {
+        x: from.x,
+        y: from.y,
+        vx: Math.cos(angle),
+        vy: Math.sin(angle),
+        throat: /** @type {import('../types.js').Throat | null} */ (null),
+    };
+    /** @type {Vec[][]} */
+    const paths = [[{x: ray.x, y: ray.y}]];
+    let travelled = 0;
+    for (let i = 0; i < LASER_MAX_STEPS && travelled < LASER_RANGE; i++) {
+        const step = stepLength(game, ray);
+        if (!ray.throat) {
+            const wh = mouthAt(game, ray.x, ray.y);
+            if (wh) {
+                ray.throat = enterThroat(ray, wh, partnerOf(game, wh));
             }
         }
-        x += dir.x * LASER_STEP_LENGTH;
-        y += dir.y * LASER_STEP_LENGTH;
-        path.push({x, y});
-        if (hitsObstacle(game, x, y, 1, 1)) {
-            burst(game, x, y, '#e74c3c', 3, 2, true);
+        if (ray.throat) {
+            const crossed = ray.throat.crossed;
+            const inThroat = /** @type {typeof ray & {throat: import('../types.js').Throat}} */ (ray);
+            const left = stepThroat(inThroat, step);
+            if (inThroat.throat.crossed !== crossed) {
+                paths.push([]);
+            }
+            if (left) {
+                ray.throat = null;
+            }
+        } else {
+            const dir = {x: ray.vx, y: ray.vy};
+            bendLight(game, ray, dir, step);
+            ray.vx = dir.x;
+            ray.vy = dir.y;
+            ray.x += dir.x * step;
+            ray.y += dir.y * step;
+        }
+        travelled += step;
+        const point = {x: ray.x, y: ray.y};
+        paths[paths.length - 1].push(point);
+        if (insideHorizon(game, ray.x, ray.y)) {
             break;
         }
-        onStep({x, y}, dir);
+        if (hitsObstacle(game, ray.x, ray.y, 1, 1)) {
+            burst(game, ray.x, ray.y, '#e74c3c', 3, 2, true);
+            break;
+        }
+        const speed = Math.hypot(ray.vx, ray.vy) || 1;
+        onStep(point, {x: ray.vx / speed, y: ray.vy / speed});
     }
-    return path;
+    return paths.filter((p) => p.length > 1);
+}
+
+/**
+ * Shorter steps near a black hole, where light bends sharply.
+ * @param {Game} game
+ * @param {Vec} at
+ */
+function stepLength(game, at) {
+    let step = LASER_STEP_LENGTH;
+    for (const bh of game.blackHoles) {
+        step = Math.min(step, Math.max(0.5, 0.1 * (Math.hypot(bh.x - at.x, bh.y - at.y) - bh.rs)));
+    }
+    return step;
 }
 
 /**
@@ -141,7 +182,7 @@ function fireLaser(game, ship, muzzle) {
     ship.fuel = 0;
     /** @type {Set<Ship>} */
     const hit = new Set();
-    const path = traceLaser(game, muzzle, ship.aimAngle, (point, dir) => {
+    const paths = traceLaser(game, muzzle, ship.aimAngle, (point, dir) => {
         for (const target of game.ships) {
             if (target !== ship && target.hp > 0 && !hit.has(target) && inside(point, target)) {
                 damageShip(game, target, LASER_DAMAGE, dir.x * 4, dir.y * 4);
@@ -149,7 +190,7 @@ function fireLaser(game, ship, muzzle) {
             }
         }
     });
-    game.projectiles.push({kind: 'laser', path, timer: LASER_TRAIL_FRAMES});
+    game.projectiles.push({kind: 'laser', paths, timer: LASER_TRAIL_FRAMES});
     ship.fireCooldown = 40;
     recoil(ship, 3.2);
     if (ship.isPlayer) {
@@ -185,32 +226,6 @@ function selectWeapon(ship, index) {
 function recoil(ship, force) {
     ship.vx -= Math.cos(ship.aimAngle) * force;
     ship.vy -= Math.sin(ship.aimAngle) * force;
-}
-
-/**
- * Bends a unit direction towards a mass at (mx, my) when within reach.
- * @param {Vec} dir
- * @param {number} x
- * @param {number} y
- * @param {number} mx
- * @param {number} my
- * @param {number} reach
- * @param {number} strength
- * @param {number} soften
- */
-function deflect(dir, x, y, mx, my, reach, strength, soften) {
-    const dx = mx - x;
-    const dy = my - y;
-    const dist = Math.hypot(dx, dy);
-    if (dist >= reach || dist <= 1) {
-        return;
-    }
-    const bend = strength / (dist * dist + soften);
-    dir.x += (dx / dist) * bend * LASER_STEP_LENGTH;
-    dir.y += (dy / dist) * bend * LASER_STEP_LENGTH;
-    const length = Math.hypot(dir.x, dir.y) || 1;
-    dir.x /= length;
-    dir.y /= length;
 }
 
 /**

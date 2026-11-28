@@ -1,11 +1,10 @@
-// Bullets, torpedoes, bombs and laser trails: flight, bending, wormhole transit and impacts.
+// Bullets, torpedoes, bombs and laser trails: free fall under gravity and through wormholes, and impacts.
 
 import {damageAsteroid} from './asteroids.js';
 import {hitsObstacle} from './collision.js';
 import {burst, floatText, playSound} from './effects.js';
-import {accelerateTowards, BLACK_HOLE_PULL, BLACK_HOLE_SWIRL, pullStrength, swirlStrength, WORMHOLE_PULL} from './gravity.js';
+import {moveFreely} from './motion.js';
 import {damageShip} from './ship.js';
-import {partnerOf} from './wormholes.js';
 
 /**
  * @typedef {import('../types.js').Game} Game
@@ -14,8 +13,6 @@ import {partnerOf} from './wormholes.js';
  */
 
 const BOMB_RADIUS = 120;
-const TRANSIT_EXTRA_FRAMES = 35;
-const CAPTURE_FACTOR = 1.35;
 
 /** @type {Record<Bullet['kind'], {size: number, timer: number}>} */
 const KINDS = {
@@ -25,6 +22,7 @@ const KINDS = {
 };
 
 /**
+ * Fires a projectile at speed along angle, relative to its owner, so it also carries the owner's velocity.
  * @param {Game} game
  * @param {number} x
  * @param {number} y
@@ -41,13 +39,13 @@ export function spawnBullet(game, x, y, angle, owner, speed, damage, kind) {
         y,
         px: x,
         py: y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
+        vx: owner.vx + Math.cos(angle) * speed,
+        vy: owner.vy + Math.sin(angle) * speed,
         owner,
         damage,
         size: KINDS[kind].size,
         timer: KINDS[kind].timer,
-        teleported: false,
+        throat: null,
     });
 }
 
@@ -74,13 +72,18 @@ export function updateProjectiles(game, dt) {
 function updateBullet(game, b, dt) {
     b.px = b.x;
     b.py = b.y;
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
     b.timer -= dt;
-
-    if (b.kind !== 'bomb') {
-        bendThroughWormholes(game, b, dt);
-        bendAroundBlackHoles(game, b, dt);
+    const {captured, transited} = moveFreely(game, b, dt);
+    if (captured) {
+        b.timer = -1;
+        burst(game, b.x, b.y, '#9333ea', 4, 2);
+        return;
+    }
+    if (transited) {
+        b.px = b.x;
+        b.py = b.y;
+        burst(game, b.x, b.y, '#ffffff', 14, 4, true);
+        playSound(game, 'wormholeExit');
     }
     hitAsteroids(game, b);
 
@@ -99,54 +102,6 @@ function updateBullet(game, b, dt) {
         }
     }
     hitShips(game, b);
-}
-
-/**
- * @param {Game} game
- * @param {Bullet} b
- * @param {number} dt
- */
-function bendThroughWormholes(game, b, dt) {
-    for (const wh of game.wormholes) {
-        const dist = Math.hypot(wh.x - b.x, wh.y - b.y);
-        accelerateTowards(b, b, wh, pullStrength(WORMHOLE_PULL.bullet, dist, wh.pullRadius) * dt);
-
-        const exit = partnerOf(game, wh);
-        if (!b.teleported && dist < wh.shadowRadius + 6 && exit.mouth) {
-            burst(game, b.x, b.y, '#cfe8ff', 12, 3, true);
-            const speed = Math.hypot(b.vx, b.vy) || 1;
-            const outDist = exit.mouth.shadowRadius + 18;
-            b.x = exit.x + (b.vx / speed) * outDist;
-            b.y = exit.y + (b.vy / speed) * outDist;
-            b.px = b.x;
-            b.py = b.y;
-            b.teleported = true;
-            b.timer += TRANSIT_EXTRA_FRAMES;
-            burst(game, b.x, b.y, '#ffffff', 14, 4, true);
-            playSound(game, 'wormholeExit');
-            return;
-        }
-    }
-}
-
-/**
- * Bends a shot around black holes; anything that crosses the photon sphere is swallowed.
- * @param {Game} game
- * @param {Bullet} b
- * @param {number} dt
- */
-function bendAroundBlackHoles(game, b, dt) {
-    for (const bh of game.blackHoles) {
-        const dist = Math.hypot(bh.x - b.x, bh.y - b.y);
-        const pull = pullStrength(BLACK_HOLE_PULL.bullet, dist, bh.gravityRadius) * dt;
-        const swirl = swirlStrength(BLACK_HOLE_SWIRL.bullet, BLACK_HOLE_PULL.bullet, dist, bh.gravityRadius) * bh.spin * dt;
-        accelerateTowards(b, b, bh, pull, swirl);
-        if (dist <= bh.shadowRadius * CAPTURE_FACTOR) {
-            b.timer = -1;
-            burst(game, b.x, b.y, '#9333ea', 4, 2);
-            return;
-        }
-    }
 }
 
 /**

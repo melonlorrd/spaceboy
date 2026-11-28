@@ -1,64 +1,217 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {accelerateTowards, BLACK_HOLE_PULL, BLACK_HOLE_SWIRL, pullStrength, swirlStrength, WORMHOLE_PULL} from './gravity.js';
+import {testGame} from '../testing.js';
+import {
+    advance,
+    bendLight,
+    C,
+    circularSpeedBlackHole,
+    frameDragging,
+    gravityAt,
+    insideHorizon,
+    MU_SUN,
+    muOf,
+    schwarzschildRadius,
+    tidalGradient,
+} from './gravity.js';
 
-test('pullStrength', async (t) => {
-    const ship = BLACK_HOLE_PULL.ship;
+/** A game holding only the given bodies and black holes. */
+function emptyGame({bodies = /** @type {any[]} */ ([]), blackHoles = /** @type {any[]} */ ([])} = {}) {
+    const game = testGame();
+    Object.assign(game, {bodies, blackHoles, wormholes: [], asteroids: []});
+    return game;
+}
+
+/** @param {number} mass */
+function star(mass, radius = 40) {
+    return /** @type {any} */ ({type: 'star', x: 0, y: 0, vx: 0, vy: 0, radius, mass, mu: muOf(mass)});
+}
+
+/**
+ * @param {number} mass
+ * @param {number} spin
+ */
+function hole(mass, spin = 0) {
+    const rs = schwarzschildRadius(mass);
+    return /** @type {any} */ ({x: 0, y: 0, mass, mu: muOf(mass), rs, spin, shadowRadius: 2.598 * rs, isco: 3 * rs});
+}
+
+test('schwarzschildRadius is 2GM / c^2', async (t) => {
     const cases = [
-        ['outside reach', ship, 1100, 1100, 0],
-        ['far outside reach', ship, 5000, 1100, 0],
-        ['at the centre', ship, 0, 1100, 0],
-        ['within one unit of the centre', ship, 1, 1100, 0],
-        ['negative distance', ship, -5, 1100, 0],
-        ['half way, linear and inverse terms', ship, 550, 1100, (0.5 * 0.75 + 0.12 / (0.25 + 0.18)) * 0.95],
-        ['clamped close in', ship, 2, 1100, (0.94 * 0.75 + 0.12 / (0.06 * 0.06 + 0.18)) * 0.95],
-        ['linear only', WORMHOLE_PULL.ship, 70, 140, 0.5 * 0.45],
-        ['no clamp for debris', WORMHOLE_PULL.debris, 14, 140, 0.9 * 0.8],
+        ['no mass', 0, 0],
+        ['one sun', 1, (2 * MU_SUN) / (C * C)],
+        ['Gargantua', 25, (50 * MU_SUN) / (C * C)],
     ];
-    for (const [name, profile, dist, radius, want] of cases) {
+    for (const [name, mass, want] of cases) {
         await t.test(name, () => {
-            assert.ok(Math.abs(pullStrength(profile, dist, radius) - want) < 1e-12);
+            assert.ok(Math.abs(schwarzschildRadius(mass) - want) < 1e-12);
+        });
+    }
+    assert.ok(Math.abs(schwarzschildRadius(25) - 20.41) < 0.01, 'a 25 solar mass hole has a 20 px horizon');
+});
+
+test('gravityAt follows the inverse-square law outside a star and falls linearly inside it', async (t) => {
+    const game = emptyGame({bodies: [star(1, 40)]});
+    const cases = [
+        ['at the surface', 40, MU_SUN / 1600],
+        ['twice as far is a quarter', 80, MU_SUN / 6400],
+        ['far away', 4000, MU_SUN / 16e6],
+        ['half way to the centre', 20, MU_SUN / 1600 / 2],
+        ['at the centre', 0, 0],
+    ];
+    for (const [name, dist, want] of cases) {
+        await t.test(name, () => {
+            const g = gravityAt(game, -dist, 0, 0, 0);
+            assert.ok(Math.abs(g.x - want) < 1e-12 && Math.abs(g.y) < 1e-12, JSON.stringify(g));
         });
     }
 });
 
-test('pullStrength grows towards the centre', () => {
-    let previous = 0;
-    for (let dist = 1100; dist > 70; dist -= 10) {
-        const pull = pullStrength(BLACK_HOLE_PULL.ship, dist, 1100);
-        assert.ok(pull >= previous, `pull at ${dist} fell to ${pull}`);
-        previous = pull;
-    }
-});
-
-test('swirlStrength', async (t) => {
+test('a circular orbit closes after one Kepler period and keeps its energy', async (t) => {
     const cases = [
-        ['outside reach', 1200, 1100, 0],
-        ['at the centre', 0, 1100, 0],
-        ['half way', 550, 1100, (0.55 / (0.5 + 0.35)) * 0.85],
-        ['clamped close in', 3, 1100, (0.55 / (0.06 + 0.35)) * 0.85],
+        ['close to the star', 1, 120],
+        ['home planet distance', 1, 583],
+        ['a heavy star', 12, 900],
     ];
-    for (const [name, dist, radius, want] of cases) {
+    for (const [name, mass, r] of cases) {
         await t.test(name, () => {
-            assert.ok(Math.abs(swirlStrength(BLACK_HOLE_SWIRL.ship, BLACK_HOLE_PULL.ship, dist, radius) - want) < 1e-12);
+            const game = emptyGame({bodies: [star(mass)]});
+            const mu = muOf(mass);
+            const m = {x: r, y: 0, vx: 0, vy: Math.sqrt(mu / r)};
+            const energy = () => (m.vx ** 2 + m.vy ** 2) / 2 - mu / Math.hypot(m.x, m.y);
+            const start = energy();
+            const period = 2 * Math.PI * Math.sqrt(r ** 3 / mu);
+            const frames = Math.round(period);
+            for (let i = 0; i < frames; i++) {
+                advance(game, m, period / frames);
+            }
+            assert.ok(Math.hypot(m.x - r, m.y) < r * 0.01, `ended at ${m.x}, ${m.y}`);
+            assert.ok(Math.abs((energy() - start) / start) < 1e-3, 'energy drift');
         });
     }
 });
 
-test('accelerateTowards', async (t) => {
+test('around a black hole, orbits at 4 rs are stable and orbits inside the ISCO plunge', async (t) => {
     const cases = [
-        ['pull along +x', {x: 0, y: 0}, {x: 10, y: 0}, 2, 0, {vx: 2, vy: 0}],
-        ['pull along -y', {x: 0, y: 0}, {x: 0, y: -10}, 1, 0, {vx: 0, vy: -1}],
-        ['positive swirl turns counter-clockwise in screen space', {x: 0, y: 0}, {x: 10, y: 0}, 0, 1, {vx: 0, vy: 1}],
-        ['negative swirl turns the other way', {x: 0, y: 0}, {x: 10, y: 0}, 0, -1, {vx: 0, vy: -1}],
-        ['same point does nothing', {x: 5, y: 5}, {x: 5, y: 5}, 3, 3, {vx: 0, vy: 0}],
+        ['stable outside the ISCO', 4, false],
+        ['plunges inside the ISCO', 2.9, true],
     ];
-    for (const [name, from, to, pull, swirl, want] of cases) {
+    for (const [name, radiusInRs, plunges] of cases) {
         await t.test(name, () => {
-            const mover = {vx: 0, vy: 0};
-            accelerateTowards(mover, from, to, pull, swirl);
-            assert.ok(Math.abs(mover.vx - want.vx) < 1e-12 && Math.abs(mover.vy - want.vy) < 1e-12, JSON.stringify(mover));
+            const bh = hole(25);
+            const game = emptyGame({blackHoles: [bh]});
+            const r = radiusInRs * bh.rs;
+            const m = {x: r, y: 0, vx: 0, vy: circularSpeedBlackHole(bh, r) * 0.99};
+            let captured = null;
+            for (let i = 0; i < 3000 && !captured; i++) {
+                captured = advance(game, m, 0.25);
+            }
+            assert.equal(captured !== null, plunges);
+        });
+    }
+});
+
+test('frame dragging spins up something falling straight in, in the direction of the spin', async (t) => {
+    const cases = [
+        ['prograde spin', 0.9],
+        ['retrograde spin', -0.9],
+        ['no spin', 0],
+    ];
+    for (const [name, spin] of cases) {
+        await t.test(name, () => {
+            const bh = hole(25, spin);
+            const game = emptyGame({blackHoles: [bh]});
+            const r0 = 60 * bh.rs;
+            const m = {x: r0, y: 0, vx: 0, vy: 0};
+            while (Math.hypot(m.x, m.y) > 20 * bh.rs) {
+                advance(game, m, 1);
+            }
+            const r = Math.hypot(m.x, m.y);
+            const angularMomentum = m.x * m.vy - m.y * m.vx;
+            const want = (spin * C * bh.rs * bh.rs * (1 / r - 1 / r0)) / 2;
+            assert.ok(Math.abs(angularMomentum - want) <= Math.abs(want) * 0.05 + 1e-9, `${angularMomentum} vs ${want}`);
+        });
+    }
+    assert.equal(frameDragging(hole(25, 0.5), 100) * 2, frameDragging(hole(25, 1), 100));
+});
+
+test('tidalGradient is 2GM / r^3 towards the mass', async (t) => {
+    const game = emptyGame({bodies: [star(1, 40)]});
+    const cases = [
+        ['at 100 px', 100, (2 * MU_SUN) / 1e6],
+        ['at 200 px is an eighth', 200, (2 * MU_SUN) / 8e6],
+        ['inside the star uses the surface', 10, (2 * MU_SUN) / 64000],
+    ];
+    for (const [name, dist, want] of cases) {
+        await t.test(name, () => {
+            const tide = tidalGradient(game, dist, 0);
+            assert.ok(Math.abs(tide.gradient - want) < 1e-12);
+            assert.ok(Math.abs(Math.abs(tide.angle) - Math.PI) < 1e-12, 'points back at the star');
+        });
+    }
+});
+
+test('light passing a black hole is deflected by 2 rs / b plus the second-order term (15 pi / 16)(rs / b)^2', async (t) => {
+    for (const b of [50, 100, 200]) {
+        await t.test(`b = ${b} rs`, () => {
+            const bh = hole(25);
+            const game = emptyGame({blackHoles: [bh]});
+            const at = {x: -b * bh.rs * 200, y: b * bh.rs};
+            const dir = {x: 1, y: 0};
+            const ds = bh.rs;
+            while (at.x < b * bh.rs * 200) {
+                bendLight(game, at, dir, ds);
+                at.x += dir.x * ds;
+                at.y += dir.y * ds;
+            }
+            const deflection = -Math.atan2(dir.y, dir.x);
+            const want = 2 / b + (15 * Math.PI) / 16 / (b * b);
+            assert.ok(Math.abs(deflection - want) < want * 0.005, `${deflection} vs ${want}`);
+        });
+    }
+});
+
+test('light is captured inside the critical impact parameter 3 sqrt(3) / 2 rs and escapes outside it', async (t) => {
+    const cases = [
+        ['head on', 0, true],
+        ['just inside', 2.55, true],
+        ['just outside', 2.65, false],
+        ['well outside', 4, false],
+    ];
+    for (const [name, bInRs, captured] of cases) {
+        await t.test(name, () => {
+            const bh = hole(25);
+            const game = emptyGame({blackHoles: [bh]});
+            const at = {x: -40 * bh.rs, y: bInRs * bh.rs};
+            const dir = {x: 1, y: 0};
+            let fell = false;
+            for (let i = 0; i < 40000 && Math.hypot(at.x, at.y) < 50 * bh.rs; i++) {
+                const ds = Math.max(0.01, 0.02 * (Math.hypot(at.x, at.y) - bh.rs));
+                bendLight(game, at, dir, ds);
+                at.x += dir.x * ds;
+                at.y += dir.y * ds;
+                if (insideHorizon(game, at.x, at.y)) {
+                    fell = true;
+                    break;
+                }
+            }
+            assert.equal(fell, captured);
+        });
+    }
+});
+
+test('nothing skips over a horizon, however fast it moves', async (t) => {
+    for (const speed of [5, 50, 500, 5000]) {
+        await t.test(`${speed} px per frame`, () => {
+            const bh = hole(25);
+            const game = emptyGame({blackHoles: [bh]});
+            const m = {x: -3 * bh.rs, y: 0, vx: speed, vy: 0};
+            let captured = null;
+            for (let i = 0; i < 10 && !captured; i++) {
+                captured = advance(game, m, 1);
+            }
+            assert.equal(captured, bh);
         });
     }
 });

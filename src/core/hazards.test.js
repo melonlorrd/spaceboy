@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {angleBetween, inPulsarBeam} from './hazards.js';
+import {angleBetween, HEAT_DAMAGE, heatDamage, inPulsarBeam, TIDAL_DAMAGE, TIDAL_TOLERANCE, tidalDamage} from './hazards.js';
 
 test('angleBetween', async (t) => {
     const cases = [
@@ -31,6 +31,36 @@ test('inPulsarBeam', async (t) => {
     for (const [name, shipAngle, beamAngle, want] of cases) {
         await t.test(name, () => {
             assert.equal(inPulsarBeam(shipAngle, beamAngle), want);
+        });
+    }
+});
+
+test('heatDamage grows with the excess absorbed flux, (reach / distance)^2 - 1', async (t) => {
+    const cases = [
+        ['outside the reach', 200, 250, 0],
+        ['at the reach', 200, 200, 0],
+        ['half way in is three times the hull limit', 200, 100, 3 * HEAT_DAMAGE],
+        ['a tenth of the way', 200, 20, 99 * HEAT_DAMAGE],
+        ['a star that does not radiate', 0, 50, 0],
+        ['at the centre', 200, 0, 0],
+    ];
+    for (const [name, reach, dist, want] of cases) {
+        await t.test(name, () => {
+            assert.ok(Math.abs(heatDamage(reach, dist) - want) < 1e-12);
+        });
+    }
+});
+
+test('tidalDamage starts at the hull tolerance and grows linearly', async (t) => {
+    const cases = [
+        ['no stress', 0, 0],
+        ['below tolerance', TIDAL_TOLERANCE * 0.9, 0],
+        ['at tolerance', TIDAL_TOLERANCE, 0],
+        ['one unit above', TIDAL_TOLERANCE + 1, TIDAL_DAMAGE],
+    ];
+    for (const [name, stress, want] of cases) {
+        await t.test(name, () => {
+            assert.ok(Math.abs(tidalDamage(stress) - want) < 1e-12);
         });
     }
 });

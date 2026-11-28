@@ -1,9 +1,9 @@
-// Drifting asteroids: shape generation, damage, shattering and the forces that act on them.
+// Asteroids in free fall: shape generation, damage, shattering, tides and what they crash into.
 
 import {randomCrateKind, spawnCrate} from './crates.js';
 import {burst, floatText, playSound, tidalDisruption} from './effects.js';
-import {accelerateTowards, BLACK_HOLE_PULL, BLACK_HOLE_SWIRL, BODY_PULL, pullStrength, swirlStrength, WORMHOLE_PULL} from './gravity.js';
-import {partnerOf} from './wormholes.js';
+import {tidalGradient} from './gravity.js';
+import {moveFreely} from './motion.js';
 
 /**
  * @typedef {import('../types.js').Game} Game
@@ -16,27 +16,30 @@ const CHILD_SCALE = 0.52;
 const CRATE_DROP_CHANCE = 0.28;
 const BOUNTY_PER_HP = 8;
 const MAX_STRETCH = 3.6;
+const VISIBLE_STRAIN = 0.05;
+const STRAIN_PER_STRETCH = 1;
+const HOT_STRETCH = 1.6;
 
 /**
- * Builds an asteroid with an irregular outline and craters. Velocity of 0 or null means a slow random drift.
+ * Builds an asteroid with an irregular outline and craters.
  * @param {Rng} rng
  * @param {number} x
  * @param {number} y
  * @param {number} radius
- * @param {number | null} [vx]
- * @param {number | null} [vy]
+ * @param {number} vx
+ * @param {number} vy
  * @param {string | null} [id] stable ids let destroyed sector asteroids stay destroyed
  * @returns {Asteroid}
  */
-export function createAsteroid(rng, x, y, radius, vx = null, vy = null, id = null) {
+export function createAsteroid(rng, x, y, radius, vx, vy, id = null) {
     const hp = Math.round(radius * 2.5);
     return {
         id: id ?? `ast_${Math.round(x)}_${Math.round(y)}`,
         x,
         y,
         radius,
-        vx: vx || (rng() - 0.5) * 0.4,
-        vy: vy || (rng() - 0.5) * 0.4,
+        vx,
+        vy,
         angle: rng() * Math.PI * 2,
         vRot: (rng() - 0.5) * 0.015,
         hp,
@@ -45,6 +48,7 @@ export function createAsteroid(rng, x, y, radius, vx = null, vy = null, id = nul
         vertices: outline(rng, radius),
         craters: craters(rng, radius),
         stretch: null,
+        throat: null,
     };
 }
 
@@ -87,130 +91,33 @@ export function updateAsteroids(game, dt) {
  * @param {number} dt
  */
 function updateAsteroid(game, ast, dt) {
-    ast.x += ast.vx * dt;
-    ast.y += ast.vy * dt;
     ast.angle += ast.vRot * dt;
-    ast.stretch = null;
-    applyBlackHoles(game, ast, dt);
-    if (!ast.dead) {
-        applyBodies(game, ast, dt);
-    }
-    if (!ast.dead) {
-        applyWormholes(game, ast, dt);
-    }
-}
-
-/**
- * @param {Game} game
- * @param {Asteroid} ast
- * @param {number} dt
- */
-function applyBlackHoles(game, ast, dt) {
-    for (const bh of game.blackHoles) {
-        const dist = Math.hypot(bh.x - ast.x, bh.y - ast.y);
-        const pull = pullStrength(BLACK_HOLE_PULL.asteroid, dist, bh.gravityRadius) * dt;
-        const swirl = swirlStrength(BLACK_HOLE_SWIRL.asteroid, BLACK_HOLE_PULL.asteroid, dist, bh.gravityRadius) * bh.spin * dt;
-        accelerateTowards(ast, ast, bh, pull, swirl);
-
-        if (dist < bh.tidalRadius && dist > 1 && !ast.dead) {
-            const intensity = 1 - dist / bh.tidalRadius;
-            ast.stretch = {ratio: Math.min(MAX_STRETCH, 1 + intensity * 2.6), angle: Math.atan2(bh.y - ast.y, bh.x - ast.x)};
-            if (game.rng() < 0.35) {
-                burst(game, ast.x, ast.y, '#f59e0b', 1, 2);
-            }
-        }
-
-        if (dist <= bh.shadowRadius + ast.radius) {
-            destroy(game, ast);
-            tidalDisruption(game, ast.x, ast.y);
-            return;
-        }
-    }
-}
-
-/**
- * @param {Game} game
- * @param {Asteroid} ast
- * @param {number} dt
- */
-function applyBodies(game, ast, dt) {
-    for (const body of game.bodies) {
-        const dist = Math.hypot(body.x - ast.x, body.y - ast.y);
-        const profile = body.type === 'star' ? BODY_PULL.asteroid.star : BODY_PULL.asteroid.planet;
-        const pull = pullStrength(profile, dist, body.gravityRadius) * body.gravityStrength * dt;
-        accelerateTowards(ast, ast, body, pull);
-
-        if (dist <= body.radius + ast.radius) {
-            destroy(game, ast);
-            if (body.type === 'star') {
-                burst(game, ast.x, ast.y, body.color, 16, 5);
-            } else {
-                burst(game, ast.x, ast.y, '#7f8c8d', 14, 4);
-            }
-            return;
-        }
-    }
-}
-
-/**
- * @param {Game} game
- * @param {Asteroid} ast
- * @param {number} dt
- */
-function applyWormholes(game, ast, dt) {
-    for (const wh of game.wormholes) {
-        const dist = Math.hypot(wh.x - ast.x, wh.y - ast.y);
-        accelerateTowards(ast, ast, wh, pullStrength(WORMHOLE_PULL.asteroid, dist, wh.pullRadius) * dt);
-
-        if (dist < wh.shadowRadius + ast.radius * 0.6) {
-            ejectThroughWormhole(game, ast, wh);
-            return;
-        }
-    }
-}
-
-/**
- * Throws an asteroid out of the partner mouth; large ones break in two from the transit stress.
- * @param {Game} game
- * @param {Asteroid} ast
- * @param {import('../types.js').Wormhole} wh
- */
-function ejectThroughWormhole(game, ast, wh) {
-    const exit = partnerOf(game, wh);
-    burst(game, ast.x, ast.y, '#cfe8ff', 18, 5, true);
-    playSound(game, 'wormholeExit');
-
-    const speed = Math.hypot(ast.vx, ast.vy);
-    const outSpeed = Math.max(speed * 1.3, 4.5);
-    const outAngle = speed < 0.2 ? game.rng() * Math.PI * 2 : Math.atan2(ast.vy, ast.vx);
-
-    if (ast.radius > SHATTER_RADIUS) {
+    const {captured} = moveFreely(game, ast, dt);
+    if (captured) {
         destroy(game, ast);
-        const childR = ast.radius * CHILD_SCALE;
-        for (const offset of [0.35, -0.35]) {
-            const angle = outAngle + offset;
-            const spawnDist = exit.radius + childR + 25;
-            game.asteroids.push(
-                createAsteroid(
-                    game.rng,
-                    exit.x + Math.cos(angle) * spawnDist,
-                    exit.y + Math.sin(angle) * spawnDist,
-                    childR,
-                    Math.cos(angle) * (outSpeed + 1),
-                    Math.sin(angle) * (outSpeed + 1),
-                ),
-            );
-        }
-        burst(game, exit.x, exit.y, '#ffffff', 25, 6, true);
+        tidalDisruption(game, ast.x, ast.y);
         return;
     }
-
-    const spawnDist = exit.radius + ast.radius + 30;
-    ast.x = exit.x + Math.cos(outAngle) * spawnDist;
-    ast.y = exit.y + Math.sin(outAngle) * spawnDist;
-    ast.vx = Math.cos(outAngle) * outSpeed;
-    ast.vy = Math.sin(outAngle) * outSpeed;
-    burst(game, exit.x, exit.y, '#ffffff', 20, 5, true);
+    const tide = tidalGradient(game, ast.x, ast.y);
+    const strain = tide.gradient * ast.radius * 2;
+    ast.stretch = strain > VISIBLE_STRAIN ? {ratio: Math.min(MAX_STRETCH, 1 + strain / STRAIN_PER_STRETCH), angle: tide.angle} : null;
+    if (ast.stretch && ast.stretch.ratio > HOT_STRETCH && game.rng() < 0.35) {
+        burst(game, ast.x, ast.y, '#f59e0b', 1, 2);
+    }
+    for (const body of game.bodies) {
+        if (Math.hypot(body.x - ast.x, body.y - ast.y) <= body.radius + ast.radius) {
+            destroy(game, ast);
+            burst(
+                game,
+                ast.x,
+                ast.y,
+                body.type === 'star' ? body.color : '#7f8c8d',
+                body.type === 'star' ? 16 : 14,
+                body.type === 'star' ? 5 : 4,
+            );
+            return;
+        }
+    }
 }
 
 /**
@@ -249,7 +156,7 @@ function shatter(game, ast) {
  */
 function dropLoot(game, ast) {
     if (game.rng() < CRATE_DROP_CHANCE) {
-        spawnCrate(game, ast.x - 10, ast.y - 10, randomCrateKind(game.rng));
+        spawnCrate(game, ast.x - 10, ast.y - 10, randomCrateKind(game.rng), ast.vx, ast.vy);
         return;
     }
     const bounty = Math.round(ast.maxHp * BOUNTY_PER_HP);
