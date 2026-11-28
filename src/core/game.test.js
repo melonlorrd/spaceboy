@@ -373,17 +373,17 @@ test('deep in a black hole well the universe clock runs ahead of the pilot', () 
     assert.ok(game.time > 1.05, `${game.time}`);
 });
 
-test('holding the laser heats the hull until it locks out', () => {
+test('holding fire repeats laser pulses, and in deep space the hull settles hot, close to locking out', () => {
     const game = emptySpace(testGame());
     game.ships = [game.ships[0]];
-    const p = Object.assign(game.ships[0], {weapons: ['laser', null], temp: 1200});
-    let beams = 0;
-    for (let i = 0; i < 200; i++) {
+    const p = Object.assign(game.ships[0], {temp: 1200});
+    let pulses = 0;
+    for (let i = 0; i < 600; i++) {
         stepGame(game, idleControls({fire: true, aimKeys: {x: 1, y: 0}}), 1);
-        beams += p.beam ? 1 : 0;
+        pulses += p.beam ? 1 : 0;
     }
-    assert.ok(beams > 20 && beams < 200, `${beams} frames of beam`);
-    assert.ok(p.temp > 1700);
+    assert.ok(pulses > 5 && pulses <= Math.floor(600 / 18) + 1, `${pulses} pulses`);
+    assert.ok(p.temp > 1600, `${p.temp} K`);
 });
 
 test('radiators bring a hot hull down faster, and R and T flip radiators and sensors', () => {

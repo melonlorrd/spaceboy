@@ -104,7 +104,7 @@ function shootNote(weapon) {
     if (weapon === 'torpedo') {
         return {wave: 'triangle', from: 150, to: 60, seconds: 0.3, volume: 0.7};
     }
-    return {wave: 'sawtooth', from: 880, to: 110, seconds: 0.25, volume: 0.5};
+    return {wave: 'sawtooth', from: 1500, to: 260, seconds: 0.12, volume: 0.35};
 }
 
 /**

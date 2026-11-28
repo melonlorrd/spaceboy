@@ -22,32 +22,29 @@ const SWAP_COOLDOWN = 15;
 const LASER_RANGE = 1200;
 const LASER_STEP_LENGTH = 8;
 const LASER_MAX_STEPS = 2000;
-/** Hull points per frame a beam burns into a target within its focal range; beyond it the spot spreads by diffraction. */
-export const LASER_DPS = 2.4;
+/** Hull points one laser pulse burns into a target within its focal range; beyond it the spot spreads by diffraction. */
+export const LASER_PULSE_DAMAGE = 18;
 export const LASER_FOCUS = 350;
-/** A deflector shield scatters this much of a beam away. */
+/** A deflector shield scatters this much of a pulse away. */
 const DEFLECTOR_BEAM_FACTOR = 0.5;
-/** Kelvin per frame of waste heat while the beam is on. */
-export const LASER_HEAT = 10;
-/** Each frame's beam is drawn for this long, so exactly one shows at 60 Hz. */
-const LASER_FRAME = 1.5;
-const LASER_SOUND_EVERY = 20;
+/** Kelvin of waste heat each pulse leaves in the hull, and frames between pulses while fire is held. */
+export const LASER_PULSE_HEAT = 110;
+export const LASER_INTERVAL = 18;
+/** How long a pulse's line stays on screen, fading: light crosses the screen at once, the glow lingers a moment. */
+export const LASER_TRAIL_FRAMES = 12;
 
 /** The torpedo: launch speed, warhead damage, frames between launches, recoil and waste heat in kelvin. */
 export const TORPEDO = {speed: 6, damage: 50, cooldown: 50, recoil: 4.8, heat: 20};
 
 /**
- * Applies the player's fire, swap and weapon select controls. The laser burns for as long as fire is held.
+ * Applies the player's fire, swap and weapon select controls. Holding fire repeats laser pulses or torpedo launches.
  * @param {Game} game
  * @param {Ship} ship
  * @param {Controls} controls
- * @param {number} dt
  */
-export function useWeapons(game, ship, controls, dt) {
+export function useWeapons(game, ship, controls) {
     const firing = controls.fire || controls.aimStick !== null;
-    if (firing && ship.weapons[ship.weaponIndex] === 'laser') {
-        fireBeam(game, ship, dt);
-    } else if (firing && ship.fireCooldown <= 0) {
+    if (firing && ship.fireCooldown <= 0) {
         shoot(game, ship);
     }
     if (controls.swap && ship.swapCooldown <= 0) {
@@ -72,7 +69,7 @@ export function cycleWeapon(ship) {
 }
 
 /**
- * Fires the current weapon along aimAngle. The laser fires one frame of its beam; a torpedo leaves the tube with the
+ * Fires the current weapon along aimAngle. The laser fires one pulse; a torpedo leaves the tube with the
  * ship's velocity added, pushes the ship back and warms the hull, if any are left. A damaged weapons system reloads
  * slower.
  * @param {Game} game
@@ -81,7 +78,7 @@ export function cycleWeapon(ship) {
 export function shoot(game, ship) {
     const weapon = ship.weapons[ship.weaponIndex];
     if (weapon === 'laser') {
-        fireBeam(game, ship, 1);
+        firePulse(game, ship);
         return;
     }
     if (weapon !== 'torpedo' || ship.torpedoes <= 0) {
@@ -101,14 +98,14 @@ export function shoot(game, ship) {
 }
 
 /**
- * Burns the laser for dt frames: every ship on the bent beam loses hull, less the further away it is, since the spot
- * spreads by diffraction beyond the focal range. Once the hull nears melting it shuts off until the hull has cooled
- * well back. Light carries almost no momentum, so there is no recoil.
+ * Fires one laser pulse. Light crosses the whole bent path at once, so the pulse is a single line that flashes and
+ * fades: every ship on it loses hull, less the further away it is, since the spot spreads by diffraction beyond the
+ * focal range, and an asteroid it stops on is burned. Each pulse heats the hull; near melting the laser shuts off until
+ * the hull has cooled well back. Light carries almost no momentum, so there is no recoil.
  * @param {Game} game
  * @param {Ship} ship
- * @param {number} dt
  */
-export function fireBeam(game, ship, dt) {
+export function firePulse(game, ship) {
     if (ship.temp >= HULL_MELTING_K * LASER_HEAT_LIMIT) {
         ship.laserLocked = true;
     } else if (ship.temp <= HULL_MELTING_K * LASER_HEAT_RESET) {
@@ -117,12 +114,10 @@ export function fireBeam(game, ship, dt) {
     if (ship.laserLocked) {
         return;
     }
-    if (ship.fireCooldown <= 0) {
-        playSound(game, 'shoot', 'laser');
-        ship.fireCooldown = LASER_SOUND_EVERY;
-    }
+    playSound(game, 'shoot', 'laser');
+    ship.fireCooldown = LASER_INTERVAL * (1 + 1.5 * (1 - ship.systems.weapons));
     ship.beam = true;
-    ship.temp += LASER_HEAT * dt;
+    ship.temp += LASER_PULSE_HEAT;
     const muzzle = muzzleOf(ship);
     /** @type {Set<Ship>} */
     const hit = new Set();
@@ -142,30 +137,28 @@ export function fireBeam(game, ship, dt) {
                     hit.add(target);
                     hits.push(point);
                     const shield = isShielded(target) ? DEFLECTOR_BEAM_FACTOR : 1;
-                    const damage = beamDamage(travelled) * dt * (0.4 + 0.6 * ship.systems.weapons) * shield;
+                    const damage = pulseDamage(travelled) * (0.4 + 0.6 * ship.systems.weapons) * shield;
                     damageShip(game, target, hitDamage(game, ship, target, damage), 0, 0, ship.aimAngle + Math.PI);
                 }
             }
         },
         (point) => {
             hits.push(point);
-            burnRock(game, point, beamDamage(travelled) * dt);
+            burnRock(game, point, pulseDamage(travelled));
         },
     );
     for (const point of hits) {
-        if (game.rng() < 0.5 * dt) {
-            burst(game, point.x, point.y, '#ffe6c2', 1, 3, true);
-        }
+        burst(game, point.x, point.y, '#ffe6c2', 4, 3, true);
     }
-    game.projectiles.push({kind: 'laser', paths, hits, own: ship.isPlayer, timer: LASER_FRAME});
+    game.projectiles.push({kind: 'laser', paths, hits, own: ship.isPlayer, timer: LASER_TRAIL_FRAMES});
 }
 
 /**
- * Hull points per frame the beam burns at distance dist: full within the focal range, then falling as (focus / dist)^2.
+ * Hull points a pulse burns at distance dist: full within the focal range, then falling as (focus / dist)^2.
  * @param {number} dist
  */
-export function beamDamage(dist) {
-    return LASER_DPS * Math.min(1, (LASER_FOCUS / Math.max(dist, 1)) ** 2);
+export function pulseDamage(dist) {
+    return LASER_PULSE_DAMAGE * Math.min(1, (LASER_FOCUS / Math.max(dist, 1)) ** 2);
 }
 
 /**

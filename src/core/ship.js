@@ -108,7 +108,6 @@ export function createShip(x, y, isPlayer, aiClass = 'grunt') {
         activeSensors: isPlayer,
         systems: {engine: 1, sensors: 1, radiators: 1, reactor: 1, weapons: 1},
         beam: false,
-        beamTimer: 0,
         pdCooldown: 0,
         hitArcs: [],
         track: [],

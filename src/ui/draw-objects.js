@@ -3,6 +3,7 @@
 import {ABLATION_K} from '../core/asteroids.js';
 import {FRAGMENT_GLOW_K} from '../core/effects.js';
 import {asteroidRelief, exposureFor, shadeAsteroid} from '../core/surfaces.js';
+import {LASER_TRAIL_FRAMES} from '../core/weapons.js';
 import {paintPixels, snapLights} from './sprites.js';
 
 /**
@@ -115,7 +116,7 @@ export function drawCrate(ctx, crate, light, timeMs) {
  */
 export function drawProjectile(ctx, p, viewer) {
     if (p.kind === 'laser') {
-        drawBeam(ctx, p.paths, p.own);
+        drawBeam(ctx, p.paths, p.own, p.timer / LASER_TRAIL_FRAMES);
         ctx.fillStyle = '#fff4ea';
         for (const hit of p.hits) {
             ctx.beginPath();
@@ -261,27 +262,36 @@ export function drawText(ctx, t) {
 }
 
 /**
- * A laser beam is invisible in vacuum. The pilot's own fire control shows its beam as a thin line; anyone else's
- * shows only faintly, as light scattered off dust.
+ * A laser pulse crosses its whole path at once, so it shows as one line that flashes and fades: a red glow around a
+ * white-hot core. Enemy pulses are drawn a little dimmer than the pilot's own.
  * @param {CanvasRenderingContext2D} ctx
  * @param {import('../types.js').Vec[][]} paths
  * @param {boolean} own
+ * @param {number} fade from 1 as the pulse fires to 0
  */
-function drawBeam(ctx, paths, own) {
+function drawBeam(ctx, paths, own, fade) {
+    const strength = Math.max(0, fade) ** 1.5 * (own ? 1 : 0.75);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = own ? 'rgba(255, 120, 110, 0.45)' : 'rgba(255, 120, 110, 0.16)';
-    ctx.lineWidth = own ? 1 : 0.8;
-    for (const path of paths) {
-        if (path.length < 2) {
-            continue;
+    ctx.lineCap = 'round';
+    for (const [color, width] of /** @type {const} */ ([
+        ['255, 70, 60', 4],
+        ['255, 150, 130', 2],
+        ['255, 255, 255', 0.8],
+    ])) {
+        ctx.strokeStyle = `rgba(${color}, ${strength.toFixed(3)})`;
+        ctx.lineWidth = width;
+        for (const path of paths) {
+            if (path.length < 2) {
+                continue;
+            }
+            ctx.beginPath();
+            ctx.moveTo(path[0].x, path[0].y);
+            for (const point of path) {
+                ctx.lineTo(point.x, point.y);
+            }
+            ctx.stroke();
         }
-        ctx.beginPath();
-        ctx.moveTo(path[0].x, path[0].y);
-        for (const point of path) {
-            ctx.lineTo(point.x, point.y);
-        }
-        ctx.stroke();
     }
     ctx.restore();
 }

@@ -208,7 +208,7 @@ function updateShip(game, ship, controls, dt) {
     tickTimers(ship, dt);
     let engine;
     if (ship.isPlayer) {
-        const dir = steerPlayer(game, ship, controls, dt);
+        const dir = steerPlayer(game, ship, controls);
         // In explore mode Shift and a direction fly the computer that cancels gravity, so no star can hold you.
         if (ship.holding || (controls.moveHeld && controls.boost && game.difficulty.spectator)) {
             engine = thrust(game, ship, dir.x, dir.y, controls.boost, dt);
@@ -239,9 +239,8 @@ function updateShip(game, ship, controls, dt) {
  * @param {Game} game
  * @param {Ship} ship
  * @param {Controls} controls
- * @param {number} dt
  */
-function steerPlayer(game, ship, controls, dt) {
+function steerPlayer(game, ship, controls) {
     const {move: dir} = controls;
     if (controls.radiators) {
         ship.radiators = !ship.radiators;
@@ -265,7 +264,7 @@ function steerPlayer(game, ship, controls, dt) {
     } else if (dir.x !== 0 || dir.y !== 0) {
         ship.aimAngle = Math.atan2(dir.y, dir.x);
     }
-    useWeapons(game, ship, controls, dt);
+    useWeapons(game, ship, controls);
     return dir;
 }
 

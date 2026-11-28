@@ -116,7 +116,7 @@
  *   speedMod: number, preferDist: number, aggroRange: number, color: string,
  *   aimAngle: number, thrusting: boolean, boosting: boolean, burn: Burn, engineHeat: number,
  *   temp: number, radiators: boolean, holding: boolean, laserLocked: boolean, activeSensors: boolean, systems: Systems,
- *   beam: boolean, beamTimer: number, pdCooldown: number, hitArcs: {angle: number, life: number}[], track: TrackPoint[],
+ *   beam: boolean, pdCooldown: number, hitArcs: {angle: number, life: number}[], track: TrackPoint[],
  *   deflector: boolean, deflectorTimer: number, flashTimer: number,
  *   fireCooldown: number, swapCooldown: number,
  *   aiTimer: number, alertTimer: number, dodgeCooldown: number, wanderTimer: number, wanderAngle: number, stuckTimer: number,

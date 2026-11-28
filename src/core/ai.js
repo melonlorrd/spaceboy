@@ -5,7 +5,7 @@ import {HULL_MELTING_K} from './sectors.js';
 import {detectionRange} from './sensors.js';
 import {centerOf, cruiseSpeed} from './ship.js';
 import {interceptTime} from './targeting.js';
-import {fireBeam, shoot, TORPEDO} from './weapons.js';
+import {shoot, TORPEDO} from './weapons.js';
 
 /**
  * @typedef {import('../types.js').Game} Game
@@ -30,7 +30,6 @@ const MAX_SPEED_FACTOR = 1.5;
 const RADIATORS_AT = 0.7;
 const TORPEDO_RANGE = 550;
 const TORPEDO_CHANCE = 0.002;
-const BEAM_FRAMES = 40;
 
 /** Chance to ignore an incoming bullet, by class. */
 /** @type {Record<AiClass, number>} */
@@ -43,7 +42,7 @@ const LEAD_SKILL = {grunt: 0.5, assault: 0.7, sniper: 1};
 const AIM_ERROR = {grunt: 0.16, assault: 0.12, sniper: 0.05};
 
 /** Frames between shot opportunities, by weapon. */
-const FIRE_INTERVAL = {laser: 90, torpedo: 120};
+const FIRE_INTERVAL = {laser: 40, torpedo: 120};
 
 /**
  * Decides the velocity an enemy wants this frame, and fires when it sees a chance.
@@ -79,10 +78,6 @@ export function steerEnemy(game, ship, player, dt) {
             ship.wanderTimer = WANDER_FRAMES;
             ship.wanderAngle = game.rng() * Math.PI * 2;
         }
-    }
-    if (ship.beamTimer > 0) {
-        ship.beamTimer -= dt;
-        fireBeam(game, ship, dt);
     }
 
     detectStuck(game, ship, velocity, dt);
@@ -179,11 +174,7 @@ function engage(game, ship, player, dist) {
     const restraint = ship.aiClass === 'sniper' ? 0.5 : 0.7;
     const trigger = (1 - restraint) * game.difficulty.enemyFireRate;
     if (dist < ship.aggroRange * 0.8 && Math.floor(ship.aiTimer) % interval === 0 && game.rng() < trigger) {
-        if (weapon === 'laser') {
-            ship.beamTimer = BEAM_FRAMES;
-        } else {
-            shoot(game, ship);
-        }
+        shoot(game, ship);
     }
 }
 
