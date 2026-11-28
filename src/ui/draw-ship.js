@@ -18,8 +18,8 @@ const TAU = Math.PI * 2;
 const SPRITE = 84;
 const LIGHT_STEPS = 16;
 const STRETCH_VISIBLE = 1.05;
-/** However dark the place, the camera's exposure keeps a suited figure readable against black space. */
-const MAX_DARKNESS = 0.55;
+/** In deep space with no star near, a suit is lit by little more than the galaxy's glow: nearly black. */
+const MAX_DARKNESS = 0.9;
 const DARK_METAL = '#3d4147';
 const RADIATOR = '#2f343a';
 const RADIATOR_RIB = 'rgba(150, 160, 170, 0.25)';
@@ -426,12 +426,7 @@ function drawScorch(ctx, ship) {
 function drawGun(ctx, ship) {
     const weapon = ship.weapons[ship.weaponIndex];
     ctx.fillStyle = DARK_METAL;
-    if (weapon === 'pistol') {
-        ctx.fillRect(16, -1.5, 9, 3);
-    } else if (weapon === 'smg') {
-        ctx.fillRect(16, -2.5, 8, 2);
-        ctx.fillRect(16, 0.5, 8, 2);
-    } else if (weapon === 'laser') {
+    if (weapon === 'laser') {
         ctx.fillRect(16, -2, 10, 4);
         ctx.fillStyle = ship.beam ? '#fff4f0' : '#4a1d1d';
         ctx.fillRect(25, -1.2, 1.6, 2.4);

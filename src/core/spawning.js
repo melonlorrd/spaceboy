@@ -101,7 +101,7 @@ function enemy(game, x, y, aiClass) {
     const ship = createShip(x, y, false, aiClass);
     ship.temp = environmentKelvin(game, x + ship.w / 2, y + ship.h / 2);
     if (aiClass === 'assault' && game.rng() < ASSAULT_TORPEDO_CHANCE) {
-        ship.weapons = ['pistol', 'torpedo'];
+        ship.torpedoes = 1;
     }
     return ship;
 }

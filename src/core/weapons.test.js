@@ -5,14 +5,13 @@ import {testGame} from '../testing.js';
 import {HULL_MELTING_K} from './sectors.js';
 import {createShip} from './ship.js';
 import {LASER_HEAT_LIMIT, LASER_HEAT_RESET} from './thermal.js';
-import {beamDamage, cycleWeapon, fireBeam, LASER_DPS, LASER_FOCUS, LASER_HEAT, shoot, traceLaser} from './weapons.js';
+import {beamDamage, cycleWeapon, fireBeam, LASER_DPS, LASER_FOCUS, LASER_HEAT, shoot, TORPEDO, traceLaser} from './weapons.js';
 
 test('cycleWeapon', async (t) => {
     const cases = [
-        ['to the second slot', ['pistol', 'smg'], 0, 1],
-        ['back to the first slot', ['pistol', 'smg'], 1, 0],
-        ['stays when the other slot is empty', ['pistol', null], 0, 0],
-        ['from an empty first slot', [null, 'laser'], 1, 1],
+        ['from the laser to torpedoes', ['laser', 'torpedo'], 0, 1],
+        ['back to the laser', ['laser', 'torpedo'], 1, 0],
+        ['stays when the other slot is empty', ['laser', null], 0, 0],
     ];
     for (const [name, weapons, from, want] of cases) {
         await t.test(name, () => {
@@ -26,31 +25,43 @@ test('cycleWeapon', async (t) => {
 
 test('shoot', async (t) => {
     const cases = [
-        ['pistol', 'pistol', {fireCooldown: 15, projectiles: 1, recoil: 2.2, after: 'pistol', heat: 12}],
-        ['smg', 'smg', {fireCooldown: 5, projectiles: 1, recoil: 1.2, after: 'smg', heat: 5}],
-        ['torpedo is single use', 'torpedo', {fireCooldown: 50, projectiles: 1, recoil: 4.8, after: 'pistol', heat: 20}],
+        ['a torpedo uses one of the stock', 1, 2, {fireCooldown: 50, projectiles: 1, recoil: 4.8, left: 1, heat: 20, sound: 'torpedo'}],
+        ['no torpedoes left, nothing happens', 1, 0, {fireCooldown: 0, projectiles: 0, recoil: 0, left: 0, heat: 0, sound: null}],
         [
-            'laser has no recoil and hums every 20 frames',
-            'laser',
-            {fireCooldown: 20, projectiles: 1, recoil: 0, after: 'laser', heat: LASER_HEAT},
+            'the laser has no recoil and hums every 20 frames',
+            0,
+            2,
+            {fireCooldown: 20, projectiles: 1, recoil: 0, left: 2, heat: LASER_HEAT, sound: 'laser'},
         ],
     ];
-    for (const [name, weapon, want] of cases) {
+    for (const [name, index, stock, want] of cases) {
         await t.test(name, () => {
             const game = testGame();
             game.ships = [game.ships[0]];
             const ship = game.ships[0];
-            Object.assign(ship, {weapons: [weapon, null], aimAngle: 0, vx: 0, vy: 0});
+            Object.assign(ship, {weaponIndex: index, torpedoes: stock, aimAngle: 0, vx: 0, vy: 0});
             const before = ship.temp;
             shoot(game, ship);
             assert.equal(ship.fireCooldown, want.fireCooldown);
             assert.ok(Math.abs(ship.temp - before - want.heat) < 1e-9, 'waste heat');
             assert.equal(game.projectiles.length, want.projectiles);
             assert.ok(Math.abs(ship.vx + want.recoil) < 1e-9, 'recoil pushes away from the aim');
-            assert.equal(ship.weapons[0], want.after);
-            assert.deepEqual(game.sounds[0], {name: 'shoot', variant: weapon});
+            assert.equal(ship.torpedoes, want.left);
+            assert.deepEqual(game.sounds[0] ?? null, want.sound && {name: 'shoot', variant: want.sound});
         });
     }
+});
+
+test('the laser burns an asteroid it stops on', () => {
+    const game = testGame();
+    Object.assign(game, {bodies: [], blackHoles: [], wormholes: []});
+    const player = Object.assign(game.ships[0], {aimAngle: 0, vx: 0, vy: 0});
+    const ast = {...game.asteroids[0], x: player.x + 19 + 150, y: player.y + 19, radius: 20, hp: 50, dead: false};
+    game.asteroids = [ast];
+    for (let i = 0; i < 10; i++) {
+        fireBeam(game, player, 1);
+    }
+    assert.ok(ast.hp < 50);
 });
 
 test('an overheated laser shuts off and stays off until the hull has cooled well back', async (t) => {
@@ -136,14 +147,14 @@ test('a laser burns every enemy in its path, and has to dwell to kill', () => {
     assert.equal(game.kills, 2);
 });
 
-test('a shot carries the shooter velocity on top of its muzzle speed', () => {
+test('a torpedo leaves the tube with the shooter velocity added to its launch speed', () => {
     const game = testGame();
     Object.assign(game, {bodies: [], blackHoles: [], wormholes: [], asteroids: []});
-    const player = Object.assign(game.ships[0], {vx: 3, vy: -2, aimAngle: 0, weapons: ['pistol', null]});
+    const player = Object.assign(game.ships[0], {vx: 3, vy: -2, aimAngle: 0, weaponIndex: 1});
     shoot(game, player);
-    const bullet = /** @type {import('../types.js').Bullet} */ (game.projectiles[0]);
-    assert.equal(bullet.vx, 3 + 18);
-    assert.equal(bullet.vy, -2);
+    const torpedo = /** @type {import('../types.js').Bullet} */ (game.projectiles[0]);
+    assert.equal(torpedo.vx, 3 + TORPEDO.speed);
+    assert.equal(torpedo.vy, -2);
 });
 
 test('a laser aimed into a wormhole mouth comes out of the other mouth', () => {

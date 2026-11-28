@@ -60,8 +60,8 @@ test('hudView', async (t) => {
                 hull: '100%',
                 deltaV: '0.22 c',
                 speed: '0.000 c',
-                weapons: '> BLASTER | EMPTY',
-                bombs: '5',
+                weapons: '> LASER | TORPEDO',
+                torpedoes: '4',
                 radiators: 'RAD STOWED',
                 sensors: 'RADAR ACTIVE',
                 status: null,
@@ -76,16 +76,11 @@ test('hudView', async (t) => {
         [
             'second slot selected',
             (g) => {
-                g.ships[0].weapons = ['smg', 'laser'];
                 g.ships[0].weaponIndex = 1;
             },
-            {weapons: 'REPEATER | > LASER'},
+            {weapons: 'LASER | > TORPEDO', torpedoes: '4'},
         ],
-        [
-            'an overheated laser says so',
-            (g) => Object.assign(g.ships[0], {weapons: ['laser', null], laserLocked: true}),
-            {weapons: '> LASER HOT | EMPTY'},
-        ],
+        ['an overheated laser says so', (g) => Object.assign(g.ships[0], {laserLocked: true}), {weapons: '> LASER HOT | TORPEDO'}],
         ['speed as a fraction of light speed', (g) => Object.assign(g.ships[0], {vx: C * 0.3, vy: C * 0.4}), {speed: '0.500 c'}],
         ['deflector rounds seconds up', (g) => Object.assign(g.ships[0], {deflector: true, deflectorTimer: 61}), {status: 'DEFLECTOR 2 s'}],
         ['expired deflector shows nothing', (g) => Object.assign(g.ships[0], {deflector: true, deflectorTimer: 0}), {status: null}],

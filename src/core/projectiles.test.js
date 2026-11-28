@@ -2,17 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
 import {testGame} from '../testing.js';
-import {
-    boltColor,
-    ENEMY_BOLT,
-    PD_RANGE,
-    PLAYER_BOLT,
-    pointDefense,
-    proportionalNavigation,
-    spawnBullet,
-    TORPEDO_DELTA_V,
-    updateProjectiles,
-} from './projectiles.js';
+import {PD_RANGE, pointDefense, proportionalNavigation, spawnBullet, TORPEDO_DELTA_V, updateProjectiles} from './projectiles.js';
 import {createShip} from './ship.js';
 
 /** @param {import('../types.js').Game} game */
@@ -21,27 +11,6 @@ function emptySpace(game) {
     Object.assign(game.ships[0], {vx: 0, vy: 0});
     return game;
 }
-
-test('a blaster bolt does the same damage head on or chasing, and is blue from Spaceboy, red from the spacemen', async (t) => {
-    const cases = [
-        ['head on', -10],
-        ['standing still', 0],
-        ['running away', 10],
-    ];
-    for (const [name, targetVx] of cases) {
-        await t.test(name, () => {
-            const game = emptySpace(testGame());
-            const player = game.ships[0];
-            const enemy = Object.assign(createShip(player.x + 60, player.y, false), {vx: targetVx});
-            game.ships = [player, enemy];
-            spawnBullet(game, player.x + 50, player.y + 19, 0, player, 18, 15, 'normal');
-            updateProjectiles(game, 1);
-            assert.equal(enemy.hp, 35);
-        });
-    }
-    assert.equal(boltColor(createShip(0, 0, true)), PLAYER_BOLT);
-    assert.equal(boltColor(createShip(0, 0, false)), ENEMY_BOLT);
-});
 
 test('proportionalNavigation steers across a turning line of sight and caps its push', async (t) => {
     const cases = [
@@ -78,14 +47,15 @@ test('a torpedo homes onto a target crossing its path and spends delta-v doing i
     assert.ok(torpedo.fuel < TORPEDO_DELTA_V, 'steered');
 });
 
-test('an unguided bullet keeps going straight', () => {
+test('a torpedo with nothing ahead to lock on keeps going straight', () => {
     const game = emptySpace(testGame());
     const player = game.ships[0];
-    game.ships = [player, createShip(player.x + 400, player.y - 300, false)];
-    spawnBullet(game, 0, 0, 0, player, 18, 15, 'normal');
+    game.ships = [player, createShip(player.x - 400, player.y - 300, false)];
+    spawnBullet(game, 0, 0, 0, player, 6, 50, 'torpedo');
     updateProjectiles(game, 10);
     const b = /** @type {import('../types.js').Bullet} */ (game.projectiles[0]);
     assert.equal(b.vy, 0);
+    assert.equal(b.target, null);
 });
 
 test('point defense shoots down an incoming torpedo, warming the hull', () => {

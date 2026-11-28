@@ -3,14 +3,14 @@
 /** @typedef {import('../types.js').HudView} HudView */
 
 /** HUD element ids and the always-present HudView text each one shows. */
-/** @type {[string, 'hull' | 'heat' | 'deltaV' | 'speed' | 'weapons' | 'bombs' | 'radiators' | 'sensors' | 'flight' | 'score' | 'highScore' | 'location' | 'kind' | 'sector' | 'range' | 'navSummary'][]} */
+/** @type {[string, 'hull' | 'heat' | 'deltaV' | 'speed' | 'weapons' | 'torpedoes' | 'radiators' | 'sensors' | 'flight' | 'score' | 'highScore' | 'location' | 'kind' | 'sector' | 'range' | 'navSummary'][]} */
 const FIELDS = [
     ['hull-val', 'hull'],
     ['heat-val', 'heat'],
     ['dv-val', 'deltaV'],
     ['speed-val', 'speed'],
     ['weapon-name', 'weapons'],
-    ['bomb-count', 'bombs'],
+    ['torpedo-count', 'torpedoes'],
     ['radiator-state', 'radiators'],
     ['sensor-state', 'sensors'],
     ['flight-state', 'flight'],

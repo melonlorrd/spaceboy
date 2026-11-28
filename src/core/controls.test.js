@@ -15,7 +15,7 @@ test('actionForKey', async (t) => {
         ['right shift boosts', 'Shift', 'ShiftRight', 'boost'],
         ['numpad 2 picks slot two', '2', 'Numpad2', 'weapon2'],
         ['escape pauses', 'Escape', 'Escape', 'pause'],
-        ['b drops a bomb', 'b', 'KeyB', 'bomb'],
+        ['b no longer does anything: bombs are gone', 'b', 'KeyB', null],
         ['r deploys or stows the radiators', 'r', 'KeyR', 'radiators'],
         ['t switches between radar and passive sensors', 't', 'KeyT', 'sensors'],
         ['c acknowledges alarms', 'c', 'KeyC', 'ack'],

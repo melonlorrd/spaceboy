@@ -15,37 +15,8 @@ test('applyPickup', async (t) => {
             {hp: 250, maxHp: 250, systems: {engine: 1, sensors: 1, radiators: 1, reactor: 1, weapons: 1}},
         ],
         ['deflector lasts a minute', {}, 'deflector', 'DEFLECTOR ACTIVE', {deflector: true, deflectorTimer: 3600}],
-        ['bombs add two', {bombs: 1}, 'bomb', '+2 BOMBS', {bombs: 3}],
-        ['bombs cap at five', {bombs: 4}, 'bomb', '+2 BOMBS', {bombs: 5}],
-        ['weapon fills the empty slot and selects it', {}, 'smg', 'REPEATER', {weapons: ['pistol', 'smg'], weaponIndex: 1}],
-        [
-            'weapon replaces the current slot when full',
-            {weapons: ['pistol', 'smg'], weaponIndex: 0},
-            'laser',
-            'LASER',
-            {weapons: ['laser', 'smg']},
-        ],
-        [
-            'a weapon you carry changes nothing',
-            {weapons: ['pistol', 'smg'], weaponIndex: 0},
-            'smg',
-            'REPEATER',
-            {weapons: ['pistol', 'smg']},
-        ],
-        [
-            'a carried torpedo reloads into the current slot',
-            {weapons: ['pistol', 'torpedo'], weaponIndex: 0},
-            'torpedo',
-            'TORPEDO',
-            {weapons: ['torpedo', 'torpedo']},
-        ],
-        [
-            'first slot empty is filled first',
-            {weapons: [null, 'smg'], weaponIndex: 1},
-            'laser',
-            'LASER',
-            {weapons: ['laser', 'smg'], weaponIndex: 0},
-        ],
+        ['torpedoes add two', {torpedoes: 1}, 'torpedo', '+2 TORPEDOES', {torpedoes: 3}],
+        ['torpedoes cap at six', {torpedoes: 5}, 'torpedo', '+2 TORPEDOES', {torpedoes: 6}],
     ];
     for (const [name, start, kind, label, want] of cases) {
         await t.test(name, () => {
@@ -79,14 +50,14 @@ test('the player scores for a pickup; an enemy does not', async (t) => {
             const {updateCrates} = await import('./crates.js');
             const game = testGame();
             const ship = game.ships[index];
-            ship.weapons = ['pistol', null];
+            ship.torpedoes = 0;
             game.crates = [
-                {x: ship.x + 5, y: ship.y + 5, vx: ship.vx, vy: ship.vy, w: 20, h: 20, kind: 'smg', spin: 0, dead: false, throat: null},
+                {x: ship.x + 5, y: ship.y + 5, vx: ship.vx, vy: ship.vy, w: 20, h: 20, kind: 'torpedo', spin: 0, dead: false, throat: null},
             ];
             updateCrates(game, 1);
             assert.equal(game.crates.length, 0);
             assert.equal(game.score, want);
-            assert.deepEqual(ship.weapons, ['pistol', 'smg']);
+            assert.equal(ship.torpedoes, 2);
         });
     }
 });

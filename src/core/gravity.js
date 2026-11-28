@@ -30,6 +30,8 @@ const MAX_SUBSTEPS = 64;
 const CLEARANCE_FRACTION = 0.2;
 const MIN_GAP = 0.05;
 const MIN_CLOCK_RATE = 0.01;
+/** A spectator feels a black hole's pull ease off inside this many horizon radii. */
+const SOFT_CORE = 1.5;
 
 /** @param {number} mass in solar masses */
 export function muOf(mass) {
@@ -46,13 +48,15 @@ export function schwarzschildRadius(mass) {
 
 /**
  * Gravitational acceleration on a test particle at (x, y) moving at (vx, vy), and the shortest local dynamical time.
+ * soft is for a spectator, who falls through a black hole instead of into it.
  * @param {Game} game
  * @param {number} x
  * @param {number} y
  * @param {number} vx
  * @param {number} vy
+ * @param {boolean} [soft]
  */
-export function gravityAt(game, x, y, vx, vy) {
+export function gravityAt(game, x, y, vx, vy, soft = false) {
     let ax = 0;
     let ay = 0;
     let dynTime = Infinity;
@@ -78,7 +82,9 @@ export function gravityAt(game, x, y, vx, vy) {
             continue;
         }
         const gap = Math.max(r - bh.rs, bh.rs * MIN_GAP);
-        const a = (bh.mu / (gap * gap)) * influence(r);
+        // A spectator falls through: inside SOFT_CORE horizons the pull eases linearly to nothing at the centre.
+        const core = bh.rs * SOFT_CORE;
+        const a = soft && r < core ? (bh.mu / (core - bh.rs) ** 2) * (r / core) : (bh.mu / (gap * gap)) * influence(r);
         const omega = frameDragging(bh, r) * influence(r);
         ax += (dx / r) * a + omega * (vy - bh.vy);
         ay += (dy / r) * a - omega * (vx - bh.vx);
@@ -128,14 +134,15 @@ export function circularSpeedBlackHole(bh, r) {
  * @param {Mover} m
  * @param {number} dt
  * @param {Vec} [extra]
+ * @param {boolean} [soft] a spectator: soft black hole cores and no horizon to cross
  * @returns {BlackHole | null}
  */
-export function advance(game, m, dt, extra = {x: 0, y: 0}) {
-    let g = gravityAt(game, m.x, m.y, m.vx, m.vy);
+export function advance(game, m, dt, extra = {x: 0, y: 0}, soft = false) {
+    let g = gravityAt(game, m.x, m.y, m.vx, m.vy, soft);
     let remaining = dt;
     for (let i = 1; remaining > 0; i++) {
         const speed = Math.hypot(m.vx, m.vy);
-        const clearance = horizonClearance(game, m.x, m.y);
+        const clearance = soft ? Infinity : horizonClearance(game, m.x, m.y);
         const h =
             i >= MAX_SUBSTEPS
                 ? remaining
@@ -146,11 +153,11 @@ export function advance(game, m, dt, extra = {x: 0, y: 0}) {
         m.vy += (g.y + extra.y) * (h / 2);
         m.x += m.vx * h;
         m.y += m.vy * h;
-        const captured = segmentIntoHorizon(game, fromX, fromY, m.x, m.y);
+        const captured = soft ? null : segmentIntoHorizon(game, fromX, fromY, m.x, m.y);
         if (captured) {
             return captured;
         }
-        g = gravityAt(game, m.x, m.y, m.vx, m.vy);
+        g = gravityAt(game, m.x, m.y, m.vx, m.vy, soft);
         m.vx += (g.x + extra.x) * (h / 2);
         m.vy += (g.y + extra.y) * (h / 2);
         remaining -= h;

@@ -66,8 +66,6 @@ function notesFor(name, variant) {
             return [shootNote(variant)];
         case 'hit':
             return [{wave: 'sawtooth', from: 180, to: 50, seconds: 0.09, volume: 0.35}];
-        case 'deflect':
-            return [{wave: 'sine', from: 1200, to: 1800, seconds: 0.15, volume: 0.4}];
         case 'pickup':
             return [440, 660, 880].map((from, i) => ({wave: 'sine', from, to: null, seconds: 0.1, volume: 0.3, delay: i * 0.06}));
         case 'wormholeEnter':
@@ -103,16 +101,10 @@ function notesFor(name, variant) {
  * @returns {Note}
  */
 function shootNote(weapon) {
-    if (weapon === 'laser') {
-        return {wave: 'sawtooth', from: 880, to: 110, seconds: 0.25, volume: 0.5};
-    }
     if (weapon === 'torpedo') {
         return {wave: 'triangle', from: 150, to: 60, seconds: 0.3, volume: 0.7};
     }
-    if (weapon === 'smg') {
-        return {wave: 'square', from: 1300, to: 260, seconds: 0.08, volume: 0.22};
-    }
-    return {wave: 'sawtooth', from: 1600, to: 220, seconds: 0.14, volume: 0.3};
+    return {wave: 'sawtooth', from: 880, to: 110, seconds: 0.25, volume: 0.5};
 }
 
 /**

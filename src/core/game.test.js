@@ -68,30 +68,10 @@ test('long random play keeps every number finite', () => {
     assert.ok(Number.isSafeInteger(game.score));
 });
 
-test('a bomb explodes without stopping the game and damages ships in range', () => {
-    const game = emptySpace(testGame());
-    game.ships = [game.ships[0]];
-    const p = game.ships[0];
-    runFrames(game, 1, () => idleControls({bomb: true}));
-    assert.equal(p.bombs, 4);
-    runFrames(game, 200);
-    assert.ok(p.hp < p.maxHp - 140, 'a bomb dropped where you stand hits you hard');
-    assert.ok(!isOver(game), 'but the suit survives one');
-    assert.equal(game.projectiles.filter((b) => b.kind === 'bomb').length, 0);
-});
-
-test('flying away from your bomb keeps you safe', () => {
-    const game = emptySpace(testGame());
-    game.ships = [game.ships[0]];
-    runFrames(game, 1, () => idleControls({bomb: true}));
-    runFrames(game, 200, () => idleControls({move: {x: -1, y: 0}, moveHeld: true}));
-    assert.equal(game.ships[0].hp, game.ships[0].maxHp);
-});
-
 test('a torpedo hit does not stop the game', () => {
     const game = testGame();
     const p = game.ships[0];
-    p.weapons = ['torpedo', null];
+    Object.assign(p, {weaponIndex: 1, torpedoes: 1});
     // Close enough that the slow torpedo lands before the enemy can strafe away.
     game.ships = [p, createShip(p.x + 70, p.y, false)];
     runFrames(game, 1, () => idleControls({aimKeys: {x: 1, y: 0}, fire: true}));
@@ -173,19 +153,6 @@ test('engines cannot hold a ship that close to a black hole', () => {
     assert.ok(Math.hypot(centerOf(p).x - hole.x, centerOf(p).y - hole.y) < start, 'pulled in despite full thrust away');
 });
 
-test('a dropped bomb falls towards the sun while the flight computer holds the ship', () => {
-    const game = testGame();
-    game.ships = [Object.assign(game.ships[0], {vx: 0, vy: 0, holding: true})];
-    const sun = game.bodies.find((b) => b.name === 'SOL PRIME');
-    assert.ok(sun);
-    runFrames(game, 1, () => idleControls({bomb: true}));
-    const bomb = game.projectiles.find((b) => b.kind === 'bomb');
-    assert.ok(bomb && bomb.kind === 'bomb');
-    const before = Math.hypot(bomb.x - sun.x, bomb.y - sun.y);
-    runFrames(game, 100);
-    assert.ok(Math.hypot(bomb.x - sun.x, bomb.y - sun.y) < before - 30);
-});
-
 test('planets move along their Kepler orbits', () => {
     const game = emptySpace(testGame());
     game.ships = [game.ships[0]];
@@ -236,7 +203,18 @@ test('peaceful mode has no enemies, ever, and offers no hunting jobs', () => {
     assert.notEqual(game.contracts.current?.kind, 'hunt');
 });
 
-test('in peaceful mode the player is a spectator: parked in the Sun, nothing happens', () => {
+test('in explore mode gravity still pulls: the game starts on an orbit and you coast round the Sun', () => {
+    const game = testGame({difficulty: 'peaceful'});
+    const p = game.ships[0];
+    const sun = game.bodies.find((b) => b.name === 'SOL PRIME');
+    assert.ok(sun);
+    const r0 = Math.hypot(p.x + 19 - sun.x, p.y + 19 - sun.y);
+    runFrames(game, 600);
+    const r1 = Math.hypot(p.x + 19 - sun.x, p.y + 19 - sun.y);
+    assert.ok(r1 > r0 * 0.7 && r1 < r0 * 1.5, `${r0} then ${r1}`);
+});
+
+test('in explore mode nothing hurts: parked in the Sun, the suit is untouched and no alarm sounds', () => {
     const game = testGame({difficulty: 'peaceful'});
     const p = game.ships[0];
     const sun = game.bodies.find((b) => b.name === 'SOL PRIME');
@@ -244,19 +222,24 @@ test('in peaceful mode the player is a spectator: parked in the Sun, nothing hap
     Object.assign(p, {x: sun.x - 19, y: sun.y - 19, vx: 0, vy: 0});
     runFrames(game, 300);
     assert.equal(p.hp, p.maxHp);
-    assert.ok(Math.hypot(p.x + 19 - sun.x, p.y + 19 - sun.y) < 1, 'no pull either');
     assert.deepEqual(alarmList(game, navigation(game)), []);
 });
 
-test('in peaceful mode the player flies straight through a black hole and out the other side', () => {
+test('in explore mode a black hole lets you fall through and out the other side', () => {
     const game = testGame({difficulty: 'peaceful'});
+    game.ships = [game.ships[0]];
     const p = game.ships[0];
     const hole = game.sectors.get('1,1')?.blackHoles[0];
     assert.ok(hole);
-    Object.assign(p, {x: hole.x - 300 - 19, y: hole.y - 19});
-    runFrames(game, 120, () => idleControls({move: {x: 1, y: 0}, moveHeld: true}));
+    Object.assign(p, {x: hole.x - hole.rs * 4 - 19, y: hole.y - 19, vx: hole.vx, vy: hole.vy});
+    let furthest = -Infinity;
+    for (let i = 0; i < 240; i++) {
+        runFrames(game, 1);
+        furthest = Math.max(furthest, p.x + 19 - hole.x);
+    }
     assert.equal(p.hp, p.maxHp);
-    assert.ok(p.x + 19 > hole.x + 200, `got to ${p.x + 19 - hole.x} past the hole`);
+    assert.ok(furthest > hole.rs * 2, `reached ${furthest} past the centre`);
+    assert.ok(Number.isFinite(p.vx) && Math.hypot(p.vx, p.vy) < 1000, 'no slingshot to infinity off the singularity');
 });
 
 test('damage control patches the hull on every level but hard', async (t) => {

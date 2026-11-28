@@ -48,6 +48,8 @@ const MAIN_ENGINE_OFFSET = 22;
 
 /** Spaceboy's suit is far tougher than a mercenary's. */
 export const PLAYER_HP = 200;
+/** Torpedoes Spaceboy starts with; crates bring more. */
+export const PLAYER_TORPEDOES = 4;
 
 /** @type {Record<AiClass, number>} */
 const BOUNTY = {grunt: 1500, assault: 1800, sniper: 2000};
@@ -85,8 +87,8 @@ export function createShip(x, y, isPlayer, aiClass = 'grunt') {
         maxHp: stats.maxHp,
         fuel: 100,
         maxFuel: 100,
-        bombs: 5,
-        weapons: ['pistol', null],
+        torpedoes: isPlayer ? PLAYER_TORPEDOES : 0,
+        weapons: ['laser', 'torpedo'],
         weaponIndex: 0,
         speedMod: stats.speedMod,
         preferDist: stats.preferDist,
@@ -113,7 +115,6 @@ export function createShip(x, y, isPlayer, aiClass = 'grunt') {
         flashTimer: 0,
         fireCooldown: 0,
         swapCooldown: 0,
-        bombCooldown: 0,
         aiTimer: 0,
         alertTimer: 0,
         dodgeCooldown: 0,
@@ -228,7 +229,7 @@ export function damageShip(game, ship, amount, knockX, knockY, from = null) {
 }
 
 /**
- * Whether a ship is the player in spectator mode: untouchable and free of gravity.
+ * Whether a ship is the player in spectator mode: untouchable, and falling through black holes rather than into them.
  * @param {Game} game
  * @param {Ship} ship
  */
@@ -253,7 +254,7 @@ export function hitDamage(game, attacker, target, amount) {
  * @param {number} dt
  */
 export function tickTimers(ship, dt) {
-    for (const key of /** @type {const} */ (['flashTimer', 'fireCooldown', 'swapCooldown', 'bombCooldown', 'pdCooldown'])) {
+    for (const key of /** @type {const} */ (['flashTimer', 'fireCooldown', 'swapCooldown', 'pdCooldown'])) {
         if (ship[key] > 0) {
             ship[key] -= dt;
         }
@@ -323,7 +324,7 @@ export function thrust(game, ship, dx, dy, boostHeld, dt) {
  */
 export function thrustToward(game, ship, targetVx, targetVy, boostHeld, dt) {
     const c = centerOf(ship);
-    const g = ship.throat || isGhost(game, ship) ? {x: 0, y: 0} : gravityAt(game, c.x, c.y, ship.vx, ship.vy);
+    const g = ship.throat ? {x: 0, y: 0} : gravityAt(game, c.x, c.y, ship.vx, ship.vy, isGhost(game, ship));
     return fire(game, ship, (targetVx - ship.vx) / RESPONSE_FRAMES - g.x, (targetVy - ship.vy) / RESPONSE_FRAMES - g.y, boostHeld, dt);
 }
 

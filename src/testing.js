@@ -51,7 +51,6 @@ export function idleControls(overrides = {}) {
         swap: false,
         weapon1: false,
         weapon2: false,
-        bomb: false,
         radiators: false,
         sensors: false,
         hold: false,

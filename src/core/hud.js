@@ -41,7 +41,7 @@ const JITTER_FROM = 0.3;
 const MAX_JITTER = 3;
 
 /** @type {Record<Weapon, string>} */
-export const WEAPON_NAMES = {pistol: 'BLASTER', smg: 'REPEATER', laser: 'LASER', torpedo: 'TORPEDO'};
+export const WEAPON_NAMES = {laser: 'LASER', torpedo: 'TORPEDO'};
 /** @type {[keyof import('../types.js').Systems, string][]} */
 const SYSTEM_LABELS = [
     ['engine', 'ENG'],
@@ -85,7 +85,7 @@ export function hudView(game, nav = navigation(game), aim = targeting(game), ala
                     `${p.weaponIndex === i ? '> ' : ''}${w ? WEAPON_NAMES[w] : 'EMPTY'}${w === 'laser' && p.laserLocked ? ' HOT' : ''}`,
             )
             .join(' | '),
-        bombs: String(p.bombs),
+        torpedoes: String(p.torpedoes),
         radiators: p.radiators ? 'RAD DEPLOYED' : 'RAD STOWED',
         sensors: p.activeSensors ? 'RADAR ACTIVE' : 'PASSIVE IR',
         flight: p.holding ? 'HOLD' : 'COAST',

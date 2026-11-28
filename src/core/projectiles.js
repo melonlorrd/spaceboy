@@ -1,4 +1,4 @@
-// Blaster bolts, torpedoes, bombs and laser beams: free fall under gravity and through wormholes, guidance, point defense and impacts.
+// Torpedoes and laser beams: free fall under gravity and through wormholes, guidance, point defense and impacts.
 
 import {damageAsteroid} from './asteroids.js';
 import {hitsObstacle} from './collision.js';
@@ -13,9 +13,6 @@ import {centerOf, damageShip, hitDamage} from './ship.js';
  * @typedef {import('../types.js').Vec} Vec
  */
 
-const BOMB_RADIUS = 120;
-export const PLAYER_BOLT = '#7fcfff';
-export const ENEMY_BOLT = '#ff5a48';
 /** A bolt's momentum is small next to a suited astronaut's: a hit nudges, it does not throw you off course. */
 const KNOCKBACK = 0.01;
 /** Torpedo guidance: the navigation constant, the most it can turn per frame and the delta-v it carries. */
@@ -32,9 +29,7 @@ const PD_HEAT = 3;
 
 /** @type {Record<Bullet['kind'], {size: number, timer: number}>} */
 const KINDS = {
-    normal: {size: 4, timer: 60},
     torpedo: {size: 6, timer: 300},
-    bomb: {size: 8, timer: 180},
 };
 
 /**
@@ -65,14 +60,6 @@ export function spawnBullet(game, x, y, angle, owner, speed, damage, kind) {
         target: null,
         fuel: kind === 'torpedo' ? TORPEDO_DELTA_V : 0,
     });
-}
-
-/**
- * The colour of a ship's blaster bolts: blue for Spaceboy, red for the spacemen.
- * @param {Ship} owner
- */
-export function boltColor(owner) {
-    return owner.isPlayer ? PLAYER_BOLT : ENEMY_BOLT;
 }
 
 /**
@@ -165,7 +152,7 @@ function updateBullet(game, b, dt) {
     b.px = b.x;
     b.py = b.y;
     b.timer -= dt;
-    const thrust = b.kind === 'torpedo' ? guide(game, b, dt) : undefined;
+    const thrust = guide(game, b, dt);
     const {captured, transited} = moveFreely(game, b, dt, thrust);
     if (captured) {
         b.timer = -1;
@@ -180,20 +167,9 @@ function updateBullet(game, b, dt) {
     }
     hitAsteroids(game, b);
 
-    if (b.kind === 'bomb') {
-        if (b.timer <= 0) {
-            detonateBomb(game, b);
-        }
-        return;
-    }
-
     if (hitsObstacle(game, b.x, b.y, b.size, b.size)) {
         b.timer = -1;
-        if (b.kind === 'torpedo') {
-            detonate(game, b);
-        } else {
-            burst(game, b.x, b.y, boltColor(b.owner), 5, 3, true);
-        }
+        detonate(game, b);
     }
     hitShips(game, b);
 }
@@ -258,17 +234,12 @@ function hitAsteroids(game, b) {
         return;
     }
     damageAsteroid(game, ast, b.damage, b.x, b.y);
-    if (b.kind === 'normal') {
-        burst(game, b.x, b.y, boltColor(b.owner), 5, 3, true);
-    }
     b.timer = -1;
-    if (b.kind === 'torpedo') {
-        detonate(game, b);
-    }
+    detonate(game, b);
 }
 
 /**
- * Hits every ship the bullet overlaps. A deflector shield bounces anything but torpedoes back at the shooter.
+ * A torpedo that reaches a ship hits it and its warhead goes off.
  * @param {Game} game
  * @param {Bullet} b
  */
@@ -278,37 +249,9 @@ function hitShips(game, b) {
             continue;
         }
         const from = Math.atan2(-(b.vy - ship.vy), -(b.vx - ship.vx));
-        if (ship.deflector && b.kind !== 'torpedo') {
-            const angle = Math.atan2(b.y - (ship.y + ship.h / 2), b.x - (ship.x + ship.w / 2));
-            const speed = Math.hypot(b.vx, b.vy) * 1.1;
-            b.vx = Math.cos(angle) * speed;
-            b.vy = Math.sin(angle) * speed;
-            b.owner = ship;
-            burst(game, b.x, b.y, '#bfe6ff', 8, 4, true);
-            playSound(game, 'deflect');
-            floatText(game, ship.x + ship.w / 2, ship.y, 'DEFLECTED', TEXT_INFO);
-            continue;
-        }
         damageShip(game, ship, hitDamage(game, b.owner, ship, b.damage), (b.vx - ship.vx) * KNOCKBACK, (b.vy - ship.vy) * KNOCKBACK, from);
         b.timer = -1;
-        if (b.kind === 'torpedo') {
-            detonate(game, b);
-        }
-    }
-}
-
-/**
- * @param {Game} game
- * @param {Bullet} b
- */
-function detonateBomb(game, b) {
-    detonate(game, b, 1.6);
-    for (const ship of game.ships) {
-        const dx = ship.x + ship.w / 2 - b.x;
-        const dy = ship.y + ship.h / 2 - b.y;
-        if (ship.hp > 0 && Math.hypot(dx, dy) < BOMB_RADIUS) {
-            damageShip(game, ship, hitDamage(game, b.owner, ship, b.damage), dx * 0.15, dy * 0.15, Math.atan2(-dy, -dx));
-        }
+        detonate(game, b);
     }
 }
 

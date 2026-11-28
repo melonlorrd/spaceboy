@@ -242,7 +242,6 @@ function bindButtons(doc, input, app, focusGame) {
     // Respond on pointerdown so the action happens the moment a thumb lands, not on release.
     for (const [id, action] of /** @type {const} */ ([
         ['swp-btn', 'swap'],
-        ['bmb-btn', 'bomb'],
         ['rad-btn', 'radiators'],
         ['sns-btn', 'sensors'],
         ['flt-btn', 'hold'],

@@ -12,14 +12,14 @@ import {moveBox} from './motion.js';
  */
 
 /** @type {CrateKind[]} */
-export const CRATE_KINDS = ['durability', 'deflector', 'smg', 'laser', 'torpedo', 'bomb'];
+export const CRATE_KINDS = ['durability', 'deflector', 'torpedo'];
 
 const CRATE_SIZE = 20;
-const MAX_BOMBS = 5;
+/** Torpedoes a crate holds, and the most a ship can carry. */
+const TORPEDOES_PER_CRATE = 2;
+const MAX_TORPEDOES = 6;
 const DEFLECTOR_FRAMES = 3600;
 const PICKUP_SCORE = 100;
-/** @type {Record<import('../types.js').Weapon, string>} */
-const WEAPON_LABELS = {pistol: 'BLASTER', smg: 'REPEATER', laser: 'LASER', torpedo: 'TORPEDO'};
 const TUMBLE_RATE = 0.02;
 
 /** @param {Rng} rng */
@@ -67,12 +67,8 @@ export function applyPickup(ship, kind) {
         ship.deflectorTimer = DEFLECTOR_FRAMES;
         return 'DEFLECTOR ACTIVE';
     }
-    if (kind === 'bomb') {
-        ship.bombs = Math.min(MAX_BOMBS, ship.bombs + 2);
-        return '+2 BOMBS';
-    }
-    equipWeapon(ship, kind);
-    return WEAPON_LABELS[kind];
+    ship.torpedoes = Math.min(MAX_TORPEDOES, ship.torpedoes + TORPEDOES_PER_CRATE);
+    return `+${TORPEDOES_PER_CRATE} TORPEDOES`;
 }
 
 /**
@@ -120,25 +116,4 @@ function checkPickup(game, crate) {
         game.score += PICKUP_SCORE;
         floatText(game, crate.x + crate.w / 2, crate.y, label, TEXT_INFO);
     }
-}
-
-/**
- * Picking up a weapon you already carry does nothing, except torpedoes, which reload into the current slot.
- * @param {Ship} ship
- * @param {import('../types.js').Weapon} weapon
- */
-function equipWeapon(ship, weapon) {
-    if (ship.weapons.includes(weapon)) {
-        if (weapon === 'torpedo') {
-            ship.weapons[ship.weaponIndex] = weapon;
-        }
-        return;
-    }
-    const empty = ship.weapons.indexOf(null);
-    if (empty !== -1) {
-        ship.weapons[empty] = weapon;
-        ship.weaponIndex = empty;
-        return;
-    }
-    ship.weapons[ship.weaponIndex] = weapon;
 }

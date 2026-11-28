@@ -5,7 +5,7 @@ import {HULL_MELTING_K} from './sectors.js';
 import {detectionRange} from './sensors.js';
 import {centerOf, cruiseSpeed} from './ship.js';
 import {interceptTime} from './targeting.js';
-import {fireBeam, GUNS, shoot} from './weapons.js';
+import {fireBeam, shoot, TORPEDO} from './weapons.js';
 
 /**
  * @typedef {import('../types.js').Game} Game
@@ -43,7 +43,7 @@ const LEAD_SKILL = {grunt: 0.5, assault: 0.7, sniper: 1};
 const AIM_ERROR = {grunt: 0.16, assault: 0.12, sniper: 0.05};
 
 /** Frames between shot opportunities, by weapon. */
-const FIRE_INTERVAL = {pistol: 60, smg: 25, laser: 90, torpedo: 120};
+const FIRE_INTERVAL = {laser: 90, torpedo: 120};
 
 /**
  * Decides the velocity an enemy wants this frame, and fires when it sees a chance.
@@ -161,7 +161,7 @@ function engage(game, ship, player, dist) {
     const c = centerOf(ship);
     const p = centerOf(player);
     const weapon = ship.weapons[ship.weaponIndex];
-    const speed = weapon && weapon !== 'laser' ? GUNS[weapon].speed : Infinity;
+    const speed = weapon === 'torpedo' ? TORPEDO.speed : Infinity;
     const rel = {x: p.x - c.x, y: p.y - c.y};
     const vel = {x: player.vx - ship.vx, y: player.vy - ship.vy};
     const time = (interceptTime(rel, vel, speed) ?? 0) * LEAD_SKILL[ship.aiClass];
@@ -169,13 +169,13 @@ function engage(game, ship, player, dist) {
         Math.atan2(rel.y + vel.y * time, rel.x + vel.x * time) +
         (game.rng() - 0.5) * AIM_ERROR[ship.aiClass] * game.difficulty.enemyAimError;
 
-    if (ship.weapons[1] === 'torpedo' && dist < TORPEDO_RANGE && game.rng() < TORPEDO_CHANCE) {
+    if (ship.torpedoes > 0 && dist < TORPEDO_RANGE && game.rng() < TORPEDO_CHANCE) {
         ship.weaponIndex = 1;
         shoot(game, ship);
         ship.weaponIndex = 0;
         return;
     }
-    const interval = weapon ? FIRE_INTERVAL[weapon] : FIRE_INTERVAL.pistol;
+    const interval = weapon ? FIRE_INTERVAL[weapon] : FIRE_INTERVAL.laser;
     const restraint = ship.aiClass === 'sniper' ? 0.5 : 0.7;
     const trigger = (1 - restraint) * game.difficulty.enemyFireRate;
     if (dist < ship.aggroRange * 0.8 && Math.floor(ship.aiTimer) % interval === 0 && game.rng() < trigger) {

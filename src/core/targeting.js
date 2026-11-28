@@ -3,7 +3,7 @@
 import {hitsObstacle} from './collision.js';
 import {advance} from './gravity.js';
 import {centerOf} from './ship.js';
-import {GUNS, muzzleOf, traceLaser} from './weapons.js';
+import {muzzleOf, TORPEDO, traceLaser} from './weapons.js';
 
 /**
  * @typedef {import('../types.js').Game} Game
@@ -17,7 +17,8 @@ export const LOCK_RANGE = 1400;
 /** How much being off the aim line counts against a target, in px of range per radian. */
 const OFF_AIM_PENALTY = 900;
 const SHOT_STEP = 3;
-const SHOT_FRAMES = {normal: 60, torpedo: 150};
+/** How far ahead, in frames, a torpedo's path is shown. */
+const SHOT_FRAMES = 150;
 const STILL = 0.05;
 
 /**
@@ -46,7 +47,7 @@ export function targeting(game) {
     const rel = {x: t.x - c.x, y: t.y - c.y};
     const vel = {x: target.vx - ship.vx, y: target.vy - ship.vy};
     const range = Math.hypot(rel.x, rel.y);
-    const muzzle = weapon && weapon !== 'laser' ? GUNS[weapon].speed : Infinity;
+    const muzzle = weapon === 'torpedo' ? TORPEDO.speed : Infinity;
     const time = interceptTime(rel, vel, muzzle);
     return {
         target,
@@ -157,15 +158,15 @@ export function shotPath(game, ship) {
         );
         return {path: paths[0] ?? [], end};
     }
-    const gun = GUNS[weapon];
+
     const m = {
         x: muzzle.x,
         y: muzzle.y,
-        vx: ship.vx + Math.cos(ship.aimAngle) * gun.speed,
-        vy: ship.vy + Math.sin(ship.aimAngle) * gun.speed,
+        vx: ship.vx + Math.cos(ship.aimAngle) * TORPEDO.speed,
+        vy: ship.vy + Math.sin(ship.aimAngle) * TORPEDO.speed,
     };
     const path = [{x: m.x, y: m.y}];
-    const frames = SHOT_FRAMES[weapon === 'torpedo' ? 'torpedo' : 'normal'];
+    const frames = SHOT_FRAMES;
     for (let t = 0; t < frames; t += SHOT_STEP) {
         if (advance(game, m, SHOT_STEP)) {
             path.push({x: m.x, y: m.y});

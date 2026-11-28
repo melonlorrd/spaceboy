@@ -18,6 +18,8 @@ const FONT = '"Iosevka Charon", sans-serif';
 const SPACE_COLOR = '#020203';
 /** The band's glow is worked out at this fraction of the screen's resolution; it is smooth, so nothing is lost. */
 const SKY_DOWNSCALE = 4;
+/** The photograph is a long exposure; shown a little dimmer it reads as distant sky rather than the scene itself. */
+const PHOTO_BRIGHTNESS = 0.8;
 const ORBIT_COLOR = 'rgba(148, 197, 255, 0.14)';
 const LABEL_COLOR = 'rgba(200, 225, 255, 0.6)';
 const CLASS_COLOR = 'rgba(125, 211, 252, 0.45)';
@@ -38,19 +40,25 @@ const PATH_COLORS = {
 };
 
 /**
- * Paints the distant sky once for a screen size: the galactic band's faint glow from core, worked out at a quarter of
- * the resolution and smoothed up, then its stars and a few far galaxies, crisp on top. It never moves, because it is
- * effectively at infinity.
+ * Paints the distant sky once for a screen size. With the photograph loaded it is the real Milky Way, turned to the
+ * band's angle and scaled to cover the screen; until then, the band's faint glow from core, its stars and a few far
+ * galaxies. It never moves, because it is effectively at infinity.
  * @param {CanvasRenderingContext2D} ctx
  * @param {Sky} sky
  * @param {number} width
  * @param {number} height
  * @param {import('./sprites.js').MakeSurface} make
+ * @param {(CanvasImageSource & {width: number, height: number}) | null} photo the Milky Way panorama, once loaded
  */
-export function drawSky(ctx, sky, width, height, make) {
+export function drawSky(ctx, sky, width, height, make, photo) {
     ctx.save();
     ctx.fillStyle = SPACE_COLOR;
     ctx.fillRect(0, 0, width, height);
+    if (photo) {
+        drawPhoto(ctx, photo, sky.angle, width, height);
+        ctx.restore();
+        return;
+    }
     const glow = make(Math.max(1, Math.ceil(width / SKY_DOWNSCALE)), Math.max(1, Math.ceil(height / SKY_DOWNSCALE)));
     paintPixels(glow, (pixels) => skyGlow(pixels, sky, width, height));
     ctx.imageSmoothingEnabled = true;
@@ -81,6 +89,25 @@ export function drawSky(ctx, sky, width, height, make) {
         ctx.fill();
         ctx.restore();
     }
+}
+
+/**
+ * The Milky Way photograph, turned by angle about the screen's centre and scaled so it covers the whole screen.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {CanvasImageSource & {width: number, height: number}} photo
+ * @param {number} angle
+ * @param {number} width
+ * @param {number} height
+ */
+function drawPhoto(ctx, photo, angle, width, height) {
+    const cos = Math.abs(Math.cos(angle));
+    const sin = Math.abs(Math.sin(angle));
+    const scale = Math.max((width * cos + height * sin) / photo.width, (width * sin + height * cos) / photo.height);
+    ctx.translate(width / 2, height / 2);
+    ctx.rotate(angle);
+    ctx.globalAlpha = PHOTO_BRIGHTNESS;
+    ctx.drawImage(photo, (-photo.width * scale) / 2, (-photo.height * scale) / 2, photo.width * scale, photo.height * scale);
+    ctx.globalAlpha = 1;
 }
 
 /**

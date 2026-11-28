@@ -4,19 +4,18 @@ A 2D top-down zero-gravity shooter in an endless, procedurally generated univers
 
 ## Playing
 
-| Input                           | Action                                                                                      |
-| ------------------------------- | ------------------------------------------------------------------------------------------- |
-| W A S D, or arrow keys          | Thrust (arrow keys also aim)                                                                |
-| Mouse, or Space / Enter / J / K | Aim and fire; hold fire for a continuous laser beam                                         |
-| Shift                           | Afterburner (spends delta-v and heats the hull)                                             |
-| R                               | Deploy or stow the radiators                                                                |
-| T                               | Switch between active radar and passive infrared                                            |
-| C, or click the alarm           | Acknowledge the master caution or warning                                                   |
-| Q / X, 1 / 2, or scroll         | Swap weapons                                                                                |
-| F / E / B                       | Drop a bomb (it explodes after 3 seconds and hurts everything within 120 px, including you) |
-| P / Esc                         | Pause                                                                                       |
-| M                               | Mute                                                                                        |
-| Touch                           | Left half moves, right half aims and fires; RAD, SNS, SWP and BMB buttons                   |
+| Input                           | Action                                                                    |
+| ------------------------------- | ------------------------------------------------------------------------- |
+| W A S D, or arrow keys          | Thrust (arrow keys also aim)                                              |
+| Mouse, or Space / Enter / J / K | Aim and fire: hold for a steady laser beam, or launch a torpedo           |
+| Shift                           | Afterburner (spends delta-v and heats the hull)                           |
+| R                               | Deploy or stow the radiators                                              |
+| T                               | Switch between active radar and passive infrared                          |
+| C, or click the alarm           | Acknowledge the master caution or warning                                 |
+| Q / X, 1 / 2, or scroll         | Switch between the laser and torpedoes                                    |
+| P / Esc                         | Pause                                                                     |
+| M                               | Mute                                                                      |
+| Touch                           | Left half moves, right half aims and fires; RAD, SNS, FLT and SWP buttons |
 
 On the start screen any key starts the game: 0 is explore, 1 easy, 3 hard, anything else medium. The high score is kept in `localStorage`. The HUD fits desktops and phones held either way: on a phone in portrait the sensor plot moves up beside the ship panel, and in landscape the ship panel shrinks to its gauges and switches so the middle of the screen stays clear.
 
@@ -69,8 +68,8 @@ flowchart LR
 | `contracts.js`                                      | Jobs at named places with deadlines on the universe clock                                          |
 | `sky.js`                                            | The distant galaxy band, nebulae and far galaxies, the same in every game                          |
 | `hazards.js`                                        | Tides, event horizons, stars, pulsar beams, lava worlds, wormhole transit                          |
-| `ship.js`, `ai.js`, `weapons.js`                    | Ships, subsystems and their flight computer, enemy behaviour, guns, the laser beam, bombs          |
-| `projectiles.js`, `asteroids.js`, `crates.js`       | Blaster bolts, guided torpedoes, point defense, asteroids and their compositions, cargo containers |
+| `ship.js`, `ai.js`, `weapons.js`                    | Ships, subsystems and their flight computer, enemy behaviour, the laser beam, torpedoes            |
+| `projectiles.js`, `asteroids.js`, `crates.js`       | Guided torpedoes, point defense, asteroids and their compositions, cargo containers                |
 | `effects.js`                                        | Particles, explosions in vacuum, floating text, sound cues                                         |
 | `noise.js`, `surfaces.js`                           | Seeded noise, and per-pixel planets, rings, stars and asteroids                                    |
 | `spawning.js`, `camera.js`, `controls.js`, `hud.js` | Enemy arrivals, view and exposure, input mapping, HUD text                                         |
@@ -86,7 +85,7 @@ flowchart LR
 | Medium  | 3 at the start, at most 6  | 70%        | 1.5x the error | At 85% range    | Slow        |
 | Hard    | 6 at the start, at most 12 | Full       | Full accuracy  | At full range   | None        |
 
-Explore is a spectator mode, away from this reality: no enemies, no hunting jobs, no damage of any kind and no pull of gravity, so you can sit inside a star or fly straight through a black hole. Wormholes still carry you, the instruments still read the physics around you, and orbit and transit jobs are still offered. Spaceboy's suit holds 200 hull points, twice a mercenary's, and on every level but hard damage control slowly patches it back.
+Explore is a spectator mode, away from this reality: no enemies, no hunting jobs and no damage of any kind. Gravity still pulls, so you start on an orbit and can circle any star, planet or black hole with the engines off, but you can drift into a star unharmed, and a black hole's pull eases off inside 1.5 horizon radii so you fall through and out the other side instead of being caught. Wormholes still carry you, the instruments still read the physics around you, and orbit and transit jobs are still offered. Spaceboy's suit holds 200 hull points, twice a mercenary's, and on every level but hard damage control slowly patches it back.
 
 ### Time
 
@@ -98,7 +97,7 @@ There is no drag. While you steer, the jetpack pushes you towards the stick unti
 
 The afterburner (Shift) raises cruise speed and thrust and spends power for every bit of velocity change it delivers, 1.6 per px/frame. The HUD shows what is left as delta-v. Speeding up, turning, braking and fighting gravity all cost, while coasting in a straight line is free, as in real space. Power only recharges while Shift is released, more slowly with a damaged reactor, and once the tank runs dry the afterburner stays off until power is back to 25%. Burns gain the most energy where the ship is fastest: near periapsis of an eccentric orbit the nav panel says how many times more.
 
-Every gun shot pushes the ship backwards, and shots and bombs leave with the ship's own velocity added to their muzzle speed. Ships that collide bounce apart, and anything faster than a gentle bump does damage that grows as the closing speed squared, to both, up to 40 hull points for any one crash.
+A torpedo launch pushes the ship backwards, and a torpedo leaves the tube with the ship's own velocity added to its launch speed. Ships that collide bounce apart, and anything faster than a gentle bump does damage that grows as the closing speed squared, to both, up to 40 hull points for any one crash.
 
 ### Gravity assists
 
@@ -134,7 +133,7 @@ Near a star rock heats towards the temperature starlight holds it at. It glows d
 
 | Hazard      | Effect                                                                                                                             |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Gravity     | Pulls everything the same way: ships, enemies, asteroids, crates, bullets, bombs, dust and explosion debris                        |
+| Gravity     | Pulls everything the same way: ships, enemies, asteroids, crates, torpedoes, dust and explosion debris                             |
 | Star        | Flying into one vaporises you. Its light heats the hull towards melting out to its heat reach; a faint haze shows it               |
 | Tides       | The difference in pull across the hull. Past the hull's tolerance it does damage; neutron stars and black holes shred ships        |
 | Black hole  | Wide pull, frame dragging in the spin direction, no stable orbit inside 3 rs, and crossing the horizon at rs is fatal              |
@@ -146,19 +145,17 @@ Solid planets and asteroids bounce you off, and hurt if you hit them fast. A def
 
 ### Combat
 
-| Weapon        | Behaviour                                                                                                                                                                                                                                                                  |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Blaster       | Steady single plasma bolts, blue for Spaceboy and red for the spacemen                                                                                                                                                                                                     |
-| Repeater      | Fast, slightly spread bolts                                                                                                                                                                                                                                                |
-| Laser         | A continuous beam while fire is held. It bends around masses, goes through wormholes and burns every ship on it, weaker beyond 350 px as the spot spreads, and has to dwell to kill. It heats the hull 10 K a frame and shuts off near melting until the hull cools to 85% |
-| Torpedo       | Single use. Its seeker locks on the nearest hostile ahead and steers by proportional navigation until its 30 px/frame of delta-v runs out                                                                                                                                  |
-| Point defense | Automatic: shoots at hostile torpedoes within 220 px a few times a second                                                                                                                                                                                                  |
+| Weapon        | Behaviour                                                                                                                                                                                                                                                                                                                 |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Laser         | The main weapon: light, so it arrives at once. A continuous beam while fire is held. It bends around masses, goes through wormholes and burns every ship on it, weaker beyond 350 px as the spot spreads, and has to dwell to kill. It heats the hull 10 K a frame and shuts off near melting until the hull cools to 85% |
+| Torpedo       | Spaceboy carries 4, up to 6; crates bring 2 more. Its seeker locks on the nearest hostile ahead and steers by proportional navigation until its 30 px/frame of delta-v runs out                                                                                                                                           |
+| Point defense | Automatic: shoots at hostile torpedoes within 220 px a few times a second                                                                                                                                                                                                                                                 |
 
-Blaster bolts are packets of plasma: they hurt by the energy they carry, the same head on or from behind, but as matter they still fall under gravity and leave the gun with your own velocity added. Every shot warms the hull, and a damaged weapons system fires slower and less accurately.
+Every shot warms the hull, the laser above all; a deflector shield scatters half of a beam that hits you; and a damaged weapons system weakens the beam and reloads torpedoes slower. The laser also burns asteroids for mining.
 
 You are Spaceboy, an astronaut on a jetpack; the enemies are spacemen like you, in three classes with their own suits: grunts in worn tan suits, assaults in bulky armour who charge and sometimes carry a torpedo, and snipers in slim suits with a slit visor who hang back. They fly with the same flight computer as you, intercept and then match your velocity at their preferred range, lead their shots with some gunnery error, dodge incoming fire, and deploy radiators when hot. More arrive as your kill count grows. Destroyed ships sometimes leave a salvage container.
 
-Asteroids are dark carbon C-types, grey-brown S-types or shiny metal M-types, which pay twice the bounty, or drop a crate (repair, deflector, bombs or a weapon).
+Asteroids are dark carbon C-types, grey-brown S-types or shiny metal M-types, which pay twice the bounty, or drop a crate (repair, deflector or torpedoes).
 
 ### Damage
 
@@ -187,7 +184,7 @@ Alarms cover a coast path into a horizon or an impact within 2 seconds, a hull n
 
 Everything is drawn as a camera would see it: light only from stars, so shadows are black; brightness falling as the inverse square; no outlines. Planets and asteroids are lit by the two brightest stars, each in its own blackbody colour. The exposure is set by the brightest star near the middle of the view, so background stars fade near a star, as they vanish from daylight photographs. A bloom pass draws only the bright things, small, and scales them up so they glow; there are no per-object glows.
 
-Behind everything is the distant sky, as in a long-exposure photograph: our galaxy's disc as a faint, smooth band worked out per pixel, warm in the bulge and bluer in the outer disc, cut by dark dust lanes and dotted with faint red star-forming regions, its stars, and a few small far galaxies. It is painted once per screen size and never moves, because it is effectively at infinity. In front of it are two parallax star layers, gravitational lensing of background stars and a vignette. Surface detail comes from noise seeded by each object's name, so it looks the same every frame and every visit. Surfaces are worked out per pixel once, baked into sprites and redrawn only when they turn or their light moves.
+Behind everything is the distant sky: a real photograph of the Milky Way, the central part of ESO's all-sky panorama by Serge Brunier (ESO/S. Brunier, CC BY 4.0), turned to the band's angle and dimmed by the camera's exposure near stars. Until it loads, a generated band stands in. It is painted once per screen size and never moves, because it is effectively at infinity. In front of it are two parallax star layers, gravitational lensing of background stars and a vignette. Surface detail comes from noise seeded by each object's name, so it looks the same every frame and every visit. Surfaces are worked out per pixel once, baked into sprites and redrawn only when they turn or their light moves.
 
 In the world, planets show their orbits, and stars, planets, black holes and wormholes carry their name and class. Your coast path (where you would go with the engines off) is a thin solid line with its periapsis and apoapsis, green when it is safe, blue into a wormhole and red when it ends in a horizon or an impact, labelled at its end with how many seconds away that is. The fine dotted line is different: where a shot from your current weapon would go. Near a black hole its horizon, photon sphere and innermost stable orbit are marked; deeper in its well the sky turns blue and the hole's side of the screen darkens. A hull heating towards its melting point glows at the screen edges.
 
@@ -201,7 +198,7 @@ In the world, planets show their orbits, and stars, planets, black holes and wor
 | Black holes               | Disk shaded from its temperature profile with bright and dark filaments sheared by orbital speed, the shadow, photon ring and subring                                                                                                                                               |
 | Wormholes                 | Rings at equal proper distance in the throat geometry, the other side's sky in the throat and an Einstein ring at its edge                                                                                                                                                          |
 | Asteroids                 | Lumpy dark rock in their composition's colour, cratered, with a hard terminator; glowing through cracks when tides stretch them or a star heats them, with a vapour tail as they boil                                                                                               |
-| Shots                     | Blaster bolts as glowing streaks in their side's colour, drawn along their motion as you see it; the laser invisible but for a faint line and a white-hot spot where it burns; torpedoes with a bright motor                                                                        |
+| Shots                     | The laser, invisible but for a faint line and a white-hot spot where it burns; torpedoes with a bright motor                                                                                                                                                                        |
 | Explosions                | A brief flash, a shell of fragments that keep the wreck's velocity, fall under gravity and cool from white to dark red, and a thinning gas cloud. No fireball and no smoke                                                                                                          |
 
 ## Physics

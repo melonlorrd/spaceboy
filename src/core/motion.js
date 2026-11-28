@@ -17,7 +17,7 @@ import {enterThroat, mouthAt, partnerOf, stepThroat} from './wormholes.js';
  * @param {Traveller} t
  * @param {number} dt
  * @param {Vec} [thrust]
- * @param {boolean} [ghost] a spectator feels no gravity, but still goes through wormholes
+ * @param {boolean} [ghost] a spectator falls through black holes instead of being captured
  * @returns {{captured: BlackHole | null, transited: boolean}}
  */
 export function moveFreely(game, t, dt, thrust, ghost = false) {
@@ -37,14 +37,7 @@ export function moveFreely(game, t, dt, thrust, ghost = false) {
         }
         return {captured: null, transited};
     }
-    if (ghost) {
-        t.vx += (thrust?.x ?? 0) * dt;
-        t.vy += (thrust?.y ?? 0) * dt;
-        t.x += t.vx * dt;
-        t.y += t.vy * dt;
-        return {captured: null, transited: false};
-    }
-    return {captured: advance(game, t, dt, thrust), transited: false};
+    return {captured: advance(game, t, dt, thrust, ghost), transited: false};
 }
 
 /**

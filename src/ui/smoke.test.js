@@ -55,7 +55,7 @@ function fullGame() {
     p.temp = 1900;
     p.systems = {engine: 0.5, sensors: 0.2, radiators: 0.8, reactor: 0.1, weapons: 1};
     p.hitArcs = [{angle: 1, life: 20}];
-    for (const kind of /** @type {const} */ (['durability', 'deflector', 'bomb', 'smg', 'laser', 'torpedo'])) {
+    for (const kind of /** @type {const} */ (['durability', 'deflector', 'torpedo'])) {
         game.crates.push({x: p.x + 50, y: p.y, vx: 0, vy: 0, w: 20, h: 20, kind, spin: 1, dead: false, throat: null});
     }
     return game;
@@ -189,7 +189,8 @@ test('canvas drawing never receives NaN, Infinity or bad text', async (t) => {
         await t.test(String(name), () => {
             const game = /** @type {() => import('../types.js').Game} */ (make)();
             const world = recordingContext();
-            drawSky(world.ctx, createSky(), 1280, 800, fakeSurface);
+            drawSky(world.ctx, createSky(), 1280, 800, fakeSurface, null);
+            drawSky(world.ctx, createSky(), 1280, 800, fakeSurface, /** @type {any} */ ({width: 2000, height: 800}));
             const nav = navigation(game);
             const aim = targeting(game);
             const surfaces = {sky: null, bloom: fakeSurface(320, 200), sprites: createSprites(fakeSurface)};

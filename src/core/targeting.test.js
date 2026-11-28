@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
 import {testGame} from '../testing.js';
+import {AU} from './navigation.js';
 import {updateProjectiles} from './projectiles.js';
 import {createShip} from './ship.js';
 import {closestApproach, interceptTime, lockTarget, shotPath, targeting} from './targeting.js';
@@ -64,7 +65,7 @@ test('lockTarget prefers the enemy near the aim line over a slightly closer one 
     assert.equal(lockTarget(game, p), null, 'out of range');
 });
 
-test('a shot fired at the lead pip hits a target crossing at a steady speed', async (t) => {
+test('a torpedo fired at the lead pip hits a target crossing at a steady speed', async (t) => {
     const cases = [
         ['crossing down', {x: 500, y: -150}, {x: 0, y: 4}],
         ['closing and crossing', {x: 600, y: 100}, {x: -3, y: -3}],
@@ -76,12 +77,13 @@ test('a shot fired at the lead pip hits a target crossing at a steady speed', as
             const p = game.ships[0];
             const enemy = Object.assign(createShip(p.x + offset.x, p.y + offset.y, false), {vx: velocity.x, vy: velocity.y, hp: 1});
             game.ships = [p, enemy];
+            Object.assign(p, {weaponIndex: 1, torpedoes: 1});
             const aim = targeting(game);
             assert.ok(aim.lead);
             const c = {x: p.x + 19, y: p.y + 19};
             p.aimAngle = Math.atan2(aim.lead.y - c.y, aim.lead.x - c.x);
             shoot(game, p);
-            for (let i = 0; i < 60 && enemy.hp > 0; i++) {
+            for (let i = 0; i < 200 && enemy.hp > 0; i++) {
                 enemy.x += enemy.vx;
                 enemy.y += enemy.vy;
                 updateProjectiles(game, 1);
@@ -100,12 +102,15 @@ test('shotPath falls towards the sun and stops where it hits', () => {
     game.asteroids = [];
     Object.assign(p, {x: sun.x + sun.radius + 400 - 19, y: sun.y - 19});
     p.aimAngle = Math.PI;
+    assert.equal(shotPath(game, p).end, 'impact', 'the laser stops on the Sun');
+    p.weaponIndex = 1;
     const into = shotPath(game, p);
     assert.equal(into.end, 'impact');
-    p.aimAngle += Math.PI;
+    // Far out, a torpedo fired away from the Sun runs its whole course without falling back.
+    Object.assign(p, {x: sun.x + AU * 3 - 19, y: sun.y - 19, aimAngle: 0});
     const away = shotPath(game, p);
     assert.equal(away.end, 'clear');
-    assert.equal(away.path.length, 21);
+    assert.equal(away.path.length, 51);
     p.weapons = [null, null];
     assert.deepEqual(shotPath(game, p), {path: [], end: 'clear'});
 });

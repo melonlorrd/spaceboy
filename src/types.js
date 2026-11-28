@@ -11,8 +11,8 @@
  *
  * @typedef {'peaceful' | 'easy' | 'medium' | 'hard'} DifficultyName
  *
- * How hard a game is. hostile is false for peaceful exploration with no enemies, and spectator makes the player a
- * ghost: no damage, no pull of gravity, free to fly through stars and black holes. Enemy hits on the player are scaled by
+ * How hard a game is. hostile is false for peaceful exploration with no enemies, and spectator makes the player
+ * untouchable: gravity still pulls, but nothing does damage and a black hole lets the player fall through. Enemy hits on the player are scaled by
  * enemyDamage, their gunnery error by enemyAimError, how often they pull the trigger by enemyFireRate, and how far away
  * they notice the player by enemyAwareness;
  * hullRepair is the hull points per frame the player's damage control patches back.
@@ -90,7 +90,7 @@
  *   stretch: Stretch | null, throat: Throat | null,
  * }} Asteroid
  *
- * @typedef {'pistol' | 'smg' | 'laser' | 'torpedo'} Weapon
+ * @typedef {'laser' | 'torpedo'} Weapon
  * @typedef {'grunt' | 'assault' | 'sniper'} AiClass
  *
  * The ship's subsystems, each from 1 (working) to 0 (wrecked).
@@ -111,23 +111,21 @@
  * hitArcs are the directions recent hits came from, shown on the HUD ring.
  * @typedef {{
  *   isPlayer: boolean, aiClass: AiClass, x: number, y: number, w: number, h: number, vx: number, vy: number,
- *   hp: number, maxHp: number, fuel: number, maxFuel: number, bombs: number,
+ *   hp: number, maxHp: number, fuel: number, maxFuel: number, torpedoes: number,
  *   weapons: [Weapon | null, Weapon | null], weaponIndex: number,
  *   speedMod: number, preferDist: number, aggroRange: number, color: string,
  *   aimAngle: number, thrusting: boolean, boosting: boolean, burn: Burn, engineHeat: number,
  *   temp: number, radiators: boolean, holding: boolean, laserLocked: boolean, activeSensors: boolean, systems: Systems,
  *   beam: boolean, beamTimer: number, pdCooldown: number, hitArcs: {angle: number, life: number}[], track: TrackPoint[],
  *   deflector: boolean, deflectorTimer: number, flashTimer: number,
- *   fireCooldown: number, swapCooldown: number, bombCooldown: number,
+ *   fireCooldown: number, swapCooldown: number,
  *   aiTimer: number, alertTimer: number, dodgeCooldown: number, wanderTimer: number, wanderAngle: number, stuckTimer: number,
  *   lastX: number, lastY: number, stretch: Stretch | null, throat: Throat | null,
  * }} Ship
  *
- * A blaster bolt (kind 'normal'), torpedo or bomb. A bolt is a packet of plasma that does the same damage whatever
- * its speed; a torpedo
- * steers towards target with the delta-v it has left in fuel.
+ * A torpedo: a guided missile that steers towards target with the delta-v it has left in fuel.
  * @typedef {{
- *   kind: 'normal' | 'torpedo' | 'bomb', x: number, y: number, px: number, py: number, vx: number, vy: number,
+ *   kind: 'torpedo', x: number, y: number, px: number, py: number, vx: number, vy: number,
  *   owner: Ship, damage: number, size: number, timer: number, throat: Throat | null,
  *   target: Ship | null, fuel: number,
  * }} Bullet
@@ -138,7 +136,7 @@
  *
  * @typedef {Bullet | LaserTrail} Projectile
  *
- * @typedef {'durability' | 'deflector' | 'bomb' | Weapon} CrateKind
+ * @typedef {'durability' | 'deflector' | 'torpedo'} CrateKind
  * A cargo container drifting and tumbling: spin is its angle.
  * @typedef {{
  *   x: number, y: number, vx: number, vy: number, w: number, h: number, kind: CrateKind, spin: number, dead: boolean, throat: Throat | null,
@@ -157,7 +155,7 @@
  * Everything generated for one sector, so it can be removed again when the camera moves away.
  * @typedef {{key: string, sx: number, sy: number, stars: Speck[], bodies: Body[], blackHoles: BlackHole[], wormholes: Wormhole[], asteroids: Asteroid[]}} Sector
  *
- * @typedef {'shoot' | 'explosion' | 'hit' | 'deflect' | 'pickup' | 'wormholeEnter' | 'wormholeExit' | 'alarm' | 'contract'} SoundName
+ * @typedef {'shoot' | 'explosion' | 'hit' | 'pickup' | 'wormholeEnter' | 'wormholeExit' | 'alarm' | 'contract'} SoundName
  *
  * A sound the game wants played; variant picks a weapon sound or a large explosion.
  * @typedef {{name: SoundName, variant: string}} SoundCue
@@ -190,7 +188,7 @@
  * }} Game
  *
  * @typedef {'up' | 'down' | 'left' | 'right' | 'aimUp' | 'aimDown' | 'aimLeft' | 'aimRight'
- *   | 'boost' | 'fire' | 'swap' | 'weapon1' | 'weapon2' | 'bomb' | 'radiators' | 'sensors' | 'hold' | 'ack' | 'pause' | 'mute'} Action
+ *   | 'boost' | 'fire' | 'swap' | 'weapon1' | 'weapon2' | 'radiators' | 'sensors' | 'hold' | 'ack' | 'pause' | 'mute'} Action
  *
  * A virtual joystick: x and y are in [-1, 1].
  * @typedef {{x: number, y: number, active: boolean}} Stick
@@ -205,7 +203,7 @@
  * What the player asks the ship to do this frame. aimPointer is in screen pixels.
  * @typedef {{
  *   move: Vec, moveHeld: boolean, aimStick: Vec | null, aimKeys: Vec | null, aimPointer: Vec | null,
- *   fire: boolean, boost: boolean, swap: boolean, weapon1: boolean, weapon2: boolean, bomb: boolean,
+ *   fire: boolean, boost: boolean, swap: boolean, weapon1: boolean, weapon2: boolean,
  *   radiators: boolean, sensors: boolean, hold: boolean, ack: boolean,
  * }} Controls
  *
@@ -260,7 +258,7 @@
  * temperature is heading. glitch (0 to 1) scrambles the display under radiation and jitter shakes it under tides.
  * @typedef {{
  *   hull: string, hullFraction: number, hullLevel: GaugeLevel, heat: string, heatFraction: number, heatTarget: number, heatLevel: GaugeLevel,
- *   deltaV: string, deltaVFraction: number, speed: string, weapons: string, bombs: string,
+ *   deltaV: string, deltaVFraction: number, speed: string, weapons: string, torpedoes: string,
  *   radiators: string, sensors: string, flight: string, systems: SystemCell[], status: string | null, score: string, highScore: string,
  *   location: string, kind: string, sector: string, range: string, twr: string | null, orbit: string | null,
  *   oberth: string | null, flyby: string | null, shipClock: string | null, universeClock: string | null, clockRate: string | null, navSummary: string,
